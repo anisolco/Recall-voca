@@ -674,11 +674,33 @@
   }
   .blank.filled{
     min-width:0; height:auto; vertical-align:baseline;
-    color:var(--blue-deep); border-bottom:3px solid var(--blue-deep); font-weight:700;
+    color:var(--blue-deep); border-bottom:0; font-weight:800;
+    background:rgba(37,99,235,.13); border-radius:3px;
+    box-shadow:0 0 0 1.5px rgba(37,99,235,.10);
     animation:ink .22s ease;
   }
   @keyframes ink{from{opacity:0; transform:translateY(2px)} to{opacity:1; transform:none}}
   .quiz-ko{font-size:13px; color:var(--muted); margin-top:9px; line-height:1.65;}
+
+  /* ── 예문 따라 읽기 (TTS 실시간 밑줄) ────────── */
+  .rd{
+    display:inline-block; line-height:1.1; border-radius:3px;
+    background-image:linear-gradient(var(--blue), var(--blue));
+    background-repeat:no-repeat; background-position:0 100%;
+    background-size:0% .1em;
+    transition:background-size .16s ease-out, background-color .16s ease-out, color .16s ease-out;
+  }
+  .rd.rd-done{background-size:100% .1em;}
+  .rd.rd-now{
+    background-size:100% .1em;
+    color:var(--blue-deep);
+    background-color:rgba(59,130,246,.18);
+  }
+  .rd .blank.filled{background:rgba(37,99,235,.10); box-shadow:none;}
+  .rd-hit{color:var(--blue-deep); font-weight:800;}
+  .fb-read{display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; margin-top:11px; position:relative; z-index:1;}
+  .fb-read .speak{margin-top:0;}
+  .fb-read-tip{font-size:10.5px; color:var(--muted); font-weight:700; letter-spacing:-.01em;}
 
   .opts{display:flex; flex-direction:column; gap:8px; margin-top:16px; position:relative; z-index:1;}
   .opt{

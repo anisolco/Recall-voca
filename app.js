@@ -1955,11 +1955,13 @@
   function stopSpeech() {
     speechEndHook = null;
     clearSpeechUi();
+    stopReadTrack();
     if (!speechSupported()) return;
     try { window.speechSynthesis.cancel(); } catch (e) {}
   }
 
-  function speakEnglish(text, btn, label) {
+  /* trackId를 주면 그 id의 예문 위에서 읽는 단어에 밑줄이 따라간다. */
+  function speakEnglish(text, btn, label, trackId) {
     var labelText = label || '발음 듣기';
     var say = String(text === null || text === undefined ? '' : text).trim();
     if (!say) return;
@@ -1977,28 +1979,239 @@
     }
     u.lang = 'en-US';
     u.rate = 0.92;
-    var state = { btn: btn || null, label: labelText };
+    var state = { btn: btn || null, label: labelText, u: u, started: false };
     speechState = state;
     if (btn) {
       try { if (btn.classList) btn.classList.add('playing'); } catch (e) {}
       setSpeakLabel(btn, '재생 중…');
     }
-    u.onend = function () { if (speechState === state) clearSpeechUi(); fireSpeechEndHook(); };
-    u.onerror = function () { if (speechState === state) clearSpeechUi(); fireSpeechEndHook(); };
+    u.onstart = function () {
+      if (speechState === state) state.started = true;
+      readNoteStart(u);
+    };
+    u.onboundary = function (ev) { readNoteBoundary(u, ev); };
+    u.onend = function () {
+      if (speechState === state) clearSpeechUi();
+      readNoteEnd(u, true);
+      fireSpeechEndHook();
+    };
+    u.onerror = function () {
+      if (speechState === state) clearSpeechUi();
+      readNoteEnd(u, false);
+      fireSpeechEndHook();
+    };
+    if (trackId) startReadTrack(trackId, u);
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     } catch (e) {
       clearSpeechUi();
+      stopReadTrack();
       toast('음성을 재생하지 못했어요');
     }
   }
 
-  function speakBtn(text, label, extraClass) {
+  function speakBtn(text, label, extraClass, trackId) {
     var lab = label || '발음 듣기';
     return '<button class="speak' + (extraClass ? ' ' + extraClass : '') + '" data-action="speak"' +
-      ' data-text="' + esc(text) + '" data-label="' + esc(lab) + '" aria-label="' + esc(lab) + '">' +
+      ' data-text="' + esc(text) + '" data-label="' + esc(lab) + '" aria-label="' + esc(lab) + '"' +
+      (trackId ? ' data-track="' + esc(trackId) + '"' : '') + '>' +
       '<span class="sp-ico" aria-hidden="true">' + SVG_SOUND + '</span><span class="sp-label">' + esc(lab) + '</span></button>';
+  }
+
+  /* ═══════════════ 2-c-2. 예문 따라 읽기 (실시간 밑줄) ═══════════════
+     TTS가 읽는 단어에 밑줄이 그어지며 따라간다.
+     - boundary 이벤트(대부분의 크롬·WebView)는 charIndex로 정확히 맞춘다.
+     - boundary가 안 오는 기기는 250ms 뒤 글자 수 가중치 타이머로 대신 따라간다.
+     - 지나간 단어는 밑줄을 남기고(누적), 지금 읽는 단어는 살짝 하이라이트한다. */
+
+  var READ_WORD_RE = /[A-Za-z\u00C0-\u024F0-9]+(?:['\u2019-][A-Za-z\u00C0-\u024F0-9]+)*/g;
+  var READ_BOUNDARY_GRACE = 250;   /* 이 안에 boundary가 없으면 fallback 타이머 시작 */
+  var READ_MS_PER_CHAR = 64;       /* rate 0.92 기준 대략의 발화 속도 */
+  var readTrack = null;
+
+  function readWordInner(word, at, hitStart, hitEnd, cls) {
+    if (hitStart < 0 || hitEnd < 0) return esc(word);
+    var a = hitStart - at, b = hitEnd - at;
+    if (a < 0) a = 0;
+    if (b > word.length) b = word.length;
+    if (b <= a) return esc(word);
+    return (a > 0 ? esc(word.slice(0, a)) : '') +
+      '<span class="' + cls + '">' + esc(word.slice(a, b)) + '</span>' +
+      (b < word.length ? esc(word.slice(b)) : '');
+  }
+
+  /* 예문을 단어별 span(.rd)으로 감싼 HTML. hit 구간(정답 단어)은 hitCls로 강조한다. */
+  function readSentenceHTML(text, hitStart, hitEnd, hitCls) {
+    var s = String(text === null || text === undefined ? '' : text);
+    var cls = hitCls || 'blank filled';
+    var hs = typeof hitStart === 'number' ? hitStart : -1;
+    var he = typeof hitEnd === 'number' ? hitEnd : -1;
+    var out = '', last = 0, m;
+    READ_WORD_RE.lastIndex = 0;
+    while ((m = READ_WORD_RE.exec(s)) !== null) {
+      if (!m[0]) { READ_WORD_RE.lastIndex++; continue; }
+      if (m.index > last) out += esc(s.slice(last, m.index));
+      out += '<span class="rd" data-cs="' + m.index + '">' +
+        readWordInner(m[0], m.index, he > hs ? hs : -1, he > hs ? he : -1, cls) + '</span>';
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out += esc(s.slice(last));
+    return out;
+  }
+
+  /* 예문에서 목표 단어(활용형 포함)가 있는 구간 */
+  function exampleHitRange(w) {
+    var ex = String((w && w.example) || '');
+    var wd = String((w && w.word) || '').trim();
+    if (!ex || !wd) return null;
+    var m = wordFormRegex(wd).exec(ex);
+    return m ? { s: m.index, e: m.index + m[0].length } : null;
+  }
+
+  function readNowMs() {
+    return (typeof Date !== 'undefined' && Date.now) ? Date.now() : new Date().getTime();
+  }
+
+  function readWordsIn(el) {
+    var out = [];
+    if (!el || !el.querySelectorAll) return out;
+    var list = el.querySelectorAll('.rd');
+    for (var i = 0; i < list.length; i++) out.push(list[i]);
+    return out;
+  }
+
+  function readClearUI(t) {
+    if (!t || !t.words) return;
+    for (var i = 0; i < t.words.length; i++) {
+      var el = t.words[i];
+      if (!el || !el.classList) continue;
+      el.classList.remove('rd-done');
+      el.classList.remove('rd-now');
+    }
+  }
+
+  function stopReadTrack() {
+    var t = readTrack;
+    readTrack = null;
+    if (!t) return;
+    if (t.grace) { clearTimeout(t.grace); t.grace = null; }
+    if (t.tick) { clearInterval(t.tick); t.tick = null; }
+    if (t.fade) { clearTimeout(t.fade); t.fade = null; }
+    readClearUI(t);
+  }
+
+  /* 단어마다 (글자 수 + 문장부호 쉼) 가중치를 매겨 예상 발화 시간을 나눈다. */
+  function readBuildTiming(t) {
+    var total = 0;
+    t.cum = [];
+    for (var i = 0; i < t.words.length; i++) {
+      var txt = t.words[i].textContent || '';
+      var len = txt.length || 4;
+      var pause = /[,;:]\s*$/.test(txt) ? 3 : (/[.?!]\s*$/.test(txt) ? 5 : 1);
+      total += len + pause;
+      t.cum.push(total);
+    }
+    t.weightTotal = total || 1;
+    t.totalMs = Math.max(700, Math.round(t.weightTotal * READ_MS_PER_CHAR));
+  }
+
+  function readSetWord(t, idx) {
+    if (!t || !t.words || !t.words.length) return;
+    var max = t.words.length - 1;
+    if (idx > max) idx = max;
+    if (idx < 0) idx = 0;
+    for (var i = 0; i < t.words.length; i++) {
+      var el = t.words[i];
+      if (!el || !el.classList) continue;
+      if (i <= idx) el.classList.add('rd-done');
+      else el.classList.remove('rd-done');
+      if (i === idx) el.classList.add('rd-now');
+      else el.classList.remove('rd-now');
+    }
+    t.idx = idx;
+  }
+
+  function readStartTick(t) {
+    if (!t || readTrack !== t || t.tick || t.boundary) return;
+    if (!t.startedAt) t.startedAt = readNowMs();
+    t.tick = setInterval(function () {
+      if (readTrack !== t || t.boundary) return;
+      var elapsed = readNowMs() - t.startedAt;
+      var idx = 0;
+      for (var i = 0; i < t.cum.length; i++) {
+        var at = i === 0 ? 0 : Math.round(t.totalMs * t.cum[i - 1] / t.weightTotal);
+        if (elapsed >= at) idx = i;
+        else break;
+      }
+      if (idx !== t.idx) readSetWord(t, idx);
+    }, 55);
+  }
+
+  /* 말하기 직전에 호출: 화면의 예문 단어를 찾아 첫 단어를 짚고, boundary/타이머를 기다린다. */
+  function startReadTrack(id, u) {
+    stopReadTrack();
+    var el = null;
+    try { el = document.getElementById(id); } catch (e) { el = null; }
+    if (!el) return null;
+    var words = readWordsIn(el);
+    if (!words.length) return null;
+    var t = { id: id, el: el, words: words, u: u || null, idx: -1,
+      startedAt: 0, boundary: false, tick: null, grace: null, fade: null,
+      cum: [], weightTotal: 1, totalMs: 0 };
+    readTrack = t;
+    readBuildTiming(t);
+    readSetWord(t, 0);
+    t.grace = setTimeout(function () {
+      t.grace = null;
+      if (readTrack !== t || t.boundary) return;
+      readStartTick(t);
+    }, READ_BOUNDARY_GRACE);
+    return t;
+  }
+
+  function readNoteStart(u) {
+    var t = readTrack;
+    if (!t || t.u !== u) return;
+    if (!t.startedAt) t.startedAt = readNowMs();
+    /* fallback 타이머가 먼저 돌고 있었다면 실제 발화 시작 시각으로 다시 맞춘다. */
+    if (t.tick && !t.boundary) t.startedAt = readNowMs();
+  }
+
+  function readNoteBoundary(u, ev) {
+    var t = readTrack;
+    if (!t || t.u !== u) return;
+    if (ev && ev.name && ev.name !== 'word' && ev.name !== 'sentence') return;
+    var ci = (ev && typeof ev.charIndex === 'number') ? ev.charIndex : -1;
+    if (ci < 0) return;
+    if (t.grace) { clearTimeout(t.grace); t.grace = null; }
+    t.boundary = true;
+    if (t.tick) { clearInterval(t.tick); t.tick = null; }
+    var idx = 0;
+    for (var i = 0; i < t.words.length; i++) {
+      var cs = Number(t.words[i].getAttribute('data-cs'));
+      if (!isNaN(cs) && cs <= ci) idx = i;
+    }
+    readSetWord(t, idx);
+  }
+
+  function readNoteEnd(u, complete) {
+    var t = readTrack;
+    if (!t || t.u !== u) return;
+    if (t.grace) { clearTimeout(t.grace); t.grace = null; }
+    if (t.tick) { clearInterval(t.tick); t.tick = null; }
+    if (!complete) { stopReadTrack(); return; }
+    /* 끝까지 읽었으면 밑줄을 모두 남긴 뒤 잠시 후 지운다. */
+    for (var i = 0; i < t.words.length; i++) {
+      if (t.words[i] && t.words[i].classList) {
+        t.words[i].classList.add('rd-done');
+        t.words[i].classList.remove('rd-now');
+      }
+    }
+    t.fade = setTimeout(function () {
+      t.fade = null;
+      if (readTrack === t) stopReadTrack();
+    }, 900);
   }
 
   /* ═══════════════ 2-d. 발음 자동재생 ═══════════════ */
@@ -2036,7 +2249,7 @@
     if (session.phase === 'recall' && !session.checked) return;
     var w = currentSessionWord();
     if (!w) return;
-    if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기');
+    if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기', 'rd-quiz');
     else speakEnglish(w.word, null, '발음 듣기');
   }
 
@@ -2050,7 +2263,7 @@
       var revealed = (session.phase !== 'recall') || session.checked;
       if (w && revealed) {
         lastSpokenKey = autoSpeakKey();
-        if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기');
+        if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기', 'rd-quiz');
         else speakEnglish(w.word, null, '발음 듣기');
       }
     }
@@ -2416,8 +2629,9 @@
      보기를 고르면 잠깐 피드백만 보여 주고 스스로 다음 문제로 넘어간다.
      정답 650ms(최대 900ms) · 오답 1,000ms. 탭하면 기다리지 않고 바로 넘어간다. */
   var AUTO_MIN_CORRECT = 650;
-  var AUTO_MAX_CORRECT = 900;
   var AUTO_WRONG = 1000;
+  /* 자동재생이 예문을 실제로 읽고 있으면 다 읽을 때까지 화면을 붙잡는다(화면을 탭하면 바로). */
+  var AUTO_READ_MAX = 5200;
   /* 한 단어당 시험은 세 번까지(첫 시험 + 재시험 두 번).
      3회차까지 틀리면 세션에서 더 묻지 않고 1일차 복습으로 넘긴다. */
   var MAX_ATTEMPTS = 3;
@@ -2449,12 +2663,12 @@
     autoNext.pending = true;
     autoNext.correct = !missed;
     var minMs = missed ? AUTO_WRONG : AUTO_MIN_CORRECT;
-    var maxMs = missed ? AUTO_WRONG : AUTO_MAX_CORRECT;
+    var maxMs = AUTO_READ_MAX;
     autoNext.timer = setTimeout(function () {
       autoNext.timer = null;
       if (!autoNext.pending) return;
-      /* 자동재생이 아직 읽는 중이면 끝나는 대로, 늦어도 maxMs 안에 넘어간다. */
-      if (!missed && speechState) {
+      /* 자동재생이 실제로 읽고 있으면 끝나는 대로, 늦어도 maxMs 안에 넘어간다. */
+      if (speechState && speechState.started) {
         speechEndHook = function () { runAutoNext(); };
         autoNext.timer = setTimeout(function () {
           autoNext.timer = null;
@@ -3404,6 +3618,15 @@
     for (var i = 0; i < w.synonyms.length; i++) syns += '<i>' + esc(w.synonyms[i]) + '</i>';
     var phonTxt = w.phonetic ? '/' + esc(w.phonetic) + '/' : '';
     var posTxt = esc(w.pos);
+    /* 예문은 단어마다 span을 씌워 두어 발음이 읽는 단어에 밑줄이 따라간다. */
+    var exHTML = '';
+    if (w.example) {
+      var exHit = exampleHitRange(w);
+      exHTML = '<div class="ex"><p id="rd-learn">' +
+        readSentenceHTML(w.example, exHit ? exHit.s : -1, exHit ? exHit.e : -1, 'rd-hit') + '</p>' +
+        speakBtn(w.example, '예문 듣기', '', 'rd-learn') +
+        (w.exampleKo ? '<p class="ko">' + esc(w.exampleKo) + '</p>' : '') + '</div>';
+    }
 
     var html = '';
     if (notice) html += '<div class="notice">' + notice + '</div>';
@@ -3419,8 +3642,7 @@
         speakBtn(w.word, '단어 듣기') + '</div>' +
       ((phonTxt || posTxt) ? '<div class="phon">' + phonTxt + (phonTxt && posTxt ? ' · ' : '') + posTxt + '</div>' : '') +
       '<div class="meaning">' + esc(w.meaning) + '</div>' +
-      (w.example ? '<div class="ex"><p>' + esc(w.example) + '</p>' + speakBtn(w.example, '예문 듣기') +
-        (w.exampleKo ? '<p class="ko">' + esc(w.exampleKo) + '</p>' : '') + '</div>' : '') +
+      (w.example ? exHTML : '') +
       (syns ? '<div class="syn">유의어 ' + syns + '</div>' : '') +
       '</section>';
     html += '<div class="learn-acts">' +
@@ -3505,20 +3727,18 @@
     return new RegExp('\\b(?:' + alts.join('|') + ')\\b', 'gi');
   }
 
-  /* 예문에서 목표 단어를 찾아 빈칸으로 바꾼 문장 HTML. reveal이면 찾은 형태를 그대로 채운다. */
+  /* 예문에서 목표 단어를 찾아 빈칸으로 바꾼 문장 HTML. reveal이면 찾은 형태를 그대로 채운다.
+     reveal일 때는 단어마다 span을 씌워, 발음이 읽는 단어에 밑줄이 따라가게 한다. */
   function blankSentenceHTML(w, reveal) {
     var ex = String(w.example || '');
-    var re = wordFormRegex(w.word);
-    var m = re.exec(ex);
-    var blank = reveal
-      ? '<span class="blank filled">' + esc(w.word) + '</span>'
-      : '<span class="blank" role="img" aria-label="빈칸"></span>';
-    if (!m) {
-      return esc(ex) + (reveal ? '' : ' ' + blank);
+    var m = wordFormRegex(w.word).exec(ex);
+    if (reveal) {
+      if (!m) return esc(ex) + ' <span class="blank filled">' + esc(w.word) + '</span>';
+      return readSentenceHTML(ex, m.index, m.index + m[0].length, 'blank filled');
     }
-    var hit = m[0];
-    if (reveal) blank = '<span class="blank filled">' + esc(hit) + '</span>';
-    return esc(ex.slice(0, m.index)) + blank + esc(ex.slice(m.index + hit.length));
+    var blank = '<span class="blank" role="img" aria-label="빈칸"></span>';
+    if (!m) return esc(ex) + ' ' + blank;
+    return esc(ex.slice(0, m.index)) + blank + esc(ex.slice(m.index + m[0].length));
   }
 
   /* 예문에 그 단어(활용형 포함)가 들어 있는지 — 없으면 「뜻 맞추기」 문제로 출제한다. */
@@ -3648,7 +3868,7 @@
       (isRetest ? '<span class="badge retest">' + attemptTag + '</span>' : '') +
       '<span class="badge">' + w.levelEn + '</span>' + gradeTag(w.level) + '</span>' +
       '<span class="count">' + (session.recallIndex + 1) + ' / ' + total + '</span></div>' +
-      '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '">' +
+      '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
         (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked)) + '</p>' +
       '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(w.exampleKo)) + '</p>' +
       '<div class="opts">';
@@ -3688,6 +3908,11 @@
         html += '<div class="fb ok"><span aria-hidden="true">✓</span>' +
           '<span>정답 · <b>' + esc(w.meaning) + '</b>' +
           (nextLabel ? ' · 다음 복습 ' + esc(nextLabel) : '') + '</span></div>';
+      }
+      /* 완성된 예문을 다시 들으며 밑줄 따라 읽기 */
+      if (!meaningQuiz && w.example) {
+        html += '<div class="fb-read">' + speakBtn(w.example, '예문 듣기', 'read-btn', 'rd-quiz') +
+          '<span class="fb-read-tip">읽는 단어에 밑줄이 그어져요</span></div>';
       }
       html += '<div class="auto-track ' + (wrong ? 'bad' : 'ok') + '">' +
         '<i style="animation-duration:' + (wrong ? AUTO_WRONG : AUTO_MIN_CORRECT) + 'ms"></i></div>' +
@@ -3848,8 +4073,10 @@
       toast('오답 단어를 끝까지 들었어요.');
       return;
     }
-    var text = wrongPlay.queue.shift();
-    speakEnglish(text, null, '연속 듣기');
+    var item = wrongPlay.queue.shift();
+    var text = (item && item.text) ? item.text : item;
+    var track = (item && item.track) ? item.track : '';
+    speakEnglish(text, null, '연속 듣기', track);
     /* 재생이 시작된 경우에만 다음 발화를 이어 붙인다. */
     speechEndHook = speechState ? wrongPlayNext : null;
   }
@@ -3868,8 +4095,8 @@
     wrongPlay.on = true;
     wrongPlay.queue = [];
     for (var i = 0; i < words.length; i++) {
-      wrongPlay.queue.push(words[i].word);
-      if (words[i].example) wrongPlay.queue.push(words[i].example);
+      wrongPlay.queue.push({ text: words[i].word, track: '' });
+      if (words[i].example) wrongPlay.queue.push({ text: words[i].example, track: 'rd-w-' + words[i].id });
     }
     renderLearn();
     wrongPlayNext();
@@ -3893,9 +4120,11 @@
           (open ? '예문 닫기' : '예문 보기') + '</button>' : '') +
       '</div>';
     if (w.example && open) {
+      var hit = exampleHitRange(w);
       html += '<div class="wr-ex">' +
-        '<p class="wr-ex-en">' + esc(w.example) + '</p>' +
-        speakBtn(w.example, '예문 듣기') +
+        '<p class="wr-ex-en" id="rd-w-' + esc(w.id) + '">' +
+          readSentenceHTML(w.example, hit ? hit.s : -1, hit ? hit.e : -1, 'rd-hit') + '</p>' +
+        speakBtn(w.example, '예문 듣기', '', 'rd-w-' + esc(w.id)) +
         (w.exampleKo ? '<p class="ko">' + esc(w.exampleKo) + '</p>' : '') +
         '</div>';
     }
@@ -4983,7 +5212,10 @@
     html += '<div class="d-phon">' + dPhon + (dPhon && dPos ? ' · ' : '') + dPos + '</div>';
     html += '<div class="d-meaning">' + esc(w.meaning) + '</div>';
     if (syns) html += '<div class="syn">유의어 ' + syns + '</div>';
-    html += '<div class="ex">' + (w.example ? '<p>' + esc(w.example) + '</p>' + speakBtn(w.example, '예문 듣기') : '') +
+    var dHit = w.example ? exampleHitRange(w) : null;
+    html += '<div class="ex">' + (w.example ? '<p id="rd-det">' +
+      readSentenceHTML(w.example, dHit ? dHit.s : -1, dHit ? dHit.e : -1, 'rd-hit') + '</p>' +
+      speakBtn(w.example, '예문 듣기', '', 'rd-det') : '') +
       (w.exampleKo ? '<p class="ko">' + esc(w.exampleKo) + '</p>' : '') + '</div>';
     html += '<p class="sheet-label" style="margin:18px 0 4px;">복습 단계</p>';
     html += '<div class="d-rail">' + railHTML(p) + '</div>';
@@ -5323,7 +5555,15 @@
       return;
     }
     if (name === 'toggle-auto') { setAutoSpeak(!settings.autoSpeak); return; }
-    if (name === 'speak') { stopWrongPlay(); speakEnglish(el.getAttribute('data-text'), el, el.getAttribute('data-label')); return; }
+    if (name === 'speak') {
+      stopWrongPlay();
+      speakEnglish(el.getAttribute('data-text'), el, el.getAttribute('data-label'), el.getAttribute('data-track'));
+      /* 피드백 화면에서 예문을 다시 들으면, 그 읽기가 끝난 뒤에 다음 문제로 넘어가게 다시 건다. */
+      if (autoNext.pending && session && session.phase === 'recall' && session.checked) {
+        armAutoNext(session.result === 'wrong');
+      }
+      return;
+    }
     if (name === 'toggle-wrong-ex') { toggleWrongEx(el.getAttribute('data-word')); return; }
     if (name === 'listen-wrongs') { toggleWrongPlay(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }

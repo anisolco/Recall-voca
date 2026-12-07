@@ -58,6 +58,16 @@ python3 -m http.server 8000
 - **Netlify / Cloudflare Pages**: 폴더를 그대로 드래그하거나 빌드 없이 배포.
 - 다른 주소로 옮기면 `index.html`의 `og:url`·`canonical`·`og:image`와 `manifest.json`의 `id`를 그 주소로 함께 바꿔 주세요.
 
+## 예문 따라 읽기 (실시간 밑줄)
+
+예문 빈칸 시험에서 보기를 고르면 완성된 예문이 화면에 남고, 발음(TTS)이 읽는 단어에 **밑줄이 실시간으로 그어지며 따라갑니다**. 지나간 단어는 밑줄이 남고, 지금 읽는 단어는 살짝 하이라이트됩니다.
+
+- 시험 피드백 화면: 정답이 채워진 예문 + 정답 단어 강조 + `예문 듣기` 버튼(다시 읽기)
+- 학습 완료 화면의 **오답 노트** `예문 보기`: 예문 문장 + `예문 듣기`, `전체 오답 연속 듣기` 중 예문 차례에도 따라갑니다
+- 단어 상세(단어장 › 단어 탭)의 예문도 같은 방식으로 읽습니다
+- `SpeechSynthesisUtterance`의 `boundary`(word, `charIndex`)로 정확히 맞추고, 250ms 안에 `boundary`가 없는 안드로이드 WebView·기기에서는 글자 수 가중치 타이머가 대신 따라갑니다. 다음 문제로 넘어가거나 다시 들으면 타이머·발화가 함께 정리됩니다.
+- 자동재생이 켜져 있으면 예문을 다 읽을 때까지 피드백 화면을 붙잡습니다(최대 5.2초, 화면을 탭하면 바로 다음 문제).
+
 ## PRO 설정
 
 1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 5,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
@@ -67,7 +77,7 @@ python3 -m http.server 8000
    를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
 3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
 4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
-5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v4'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v5'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
 
 ## 이용권 동작
 
@@ -87,8 +97,14 @@ python3 -m http.server 8000
 `python3 work/recall-vocab-web/build/smoke.py` — 로컬 서버 + Playwright 크로미움으로
 390×844 · 320×568, 라이트/다크에서 **첫 실행 온보딩 4단계(이론 → 퀴즈 → 레벨 테스트 → 사용법)** · 무료 체험 ·
 PRO 잠금 · 코드 등록 · 90일 표시 · 만료 복귀 · 백업/복원 · 콘솔 에러 0 · 가로 넘침 0을 확인하고
-`work/recall-vocab-web/shots/`에 스크린샷을 남깁니다(2026-12-08 기준 **247/247 통과**).
+`work/recall-vocab-web/shots/`에 스크린샷을 남깁니다(2026-12-08 기준 **253/253 통과**).
 결과 요약은 `work/recall-vocab-web/smoke-results.json`.
+
+예문 따라 읽기(실시간 밑줄)는 `python3 work/recall-vocab-web/build/test_reading.py web` —
+음성 엔진이 없는 헤드리스 환경에서 `speechSynthesis`를 가짜로 바꿔 **boundary 경로와 fallback 타이머 경로**를
+각각 확인합니다(390 라이트 · 320 다크 · 단어 상세 · 오답 노트, 2026-12-08 기준 **33/33 통과**).
+`miniapp` 인자로 같은 검사를 `miniapps/recall-vocab/` 원본에 돌립니다.
+스크린샷은 `work/recall-vocab-web/shots/reading/`·`reading-web/` 에 있습니다.
 
 ## 알아 둘 점
 
