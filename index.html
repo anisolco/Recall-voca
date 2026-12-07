@@ -8,7 +8,7 @@
 <meta name="description" content="에빙하우스 망각곡선으로 6,000단어를 1·3·7·14·30일 복습하는 영어 단어 앱. 예문 빈칸 시험, 오답 복습, 30일 장기기억 캐릭터. 기초 60단어 무료 체험.">
 <meta name="keywords" content="영단어, 영어 단어 암기, 에빙하우스, 망각곡선, 수능 영어, 단어장, 복습">
 <meta name="author" content="안이솔">
-<link rel="canonical" href="./">
+<link rel="canonical" href="https://anisolco.github.io/Recall-voca/">
 <meta name="color-scheme" content="light">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,9 +17,10 @@
 <meta name="apple-mobile-web-app-title" content="RECALL VOCAB">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RECALL VOCAB">
+<meta property="og:url" content="https://anisolco.github.io/Recall-voca/">
 <meta property="og:title" content="RECALL VOCAB — 영어 단어 6,000 · 장기기억 복습">
 <meta property="og:description" content="잊힐 때쯤 다시 만나는 6,000단어. 예문 빈칸 시험과 1·3·7·14·30일 복습으로 장기기억까지. 기초 60단어 무료 체험.">
-<meta property="og:image" content="og-image.png">
+<meta property="og:image" content="https://anisolco.github.io/Recall-voca/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="RECALL VOCAB — 실버 픽셀 하트 캐릭터와 영어 단어 6,000">
@@ -27,7 +28,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="RECALL VOCAB — 영어 단어 6,000 · 장기기억 복습">
 <meta name="twitter:description" content="잊힐 때쯤 다시 만나는 6,000단어. 기초 60단어 무료 체험.">
-<meta name="twitter:image" content="og-image.png">
+<meta name="twitter:image" content="https://anisolco.github.io/Recall-voca/og-image.png">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="icons/favicon-32.png" sizes="32x32">
@@ -119,7 +120,7 @@
 <script>
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
     });
   }
 </script>
