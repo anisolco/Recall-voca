@@ -49,7 +49,7 @@ python3 -m http.server 8000
 
 ## PRO 설정
 
-1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL = '';`에 판매 페이지 주소를 넣으면, 앱의 "판매처 연결 준비 중" 자리가 **구매 버튼**으로 바뀝니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다.
+1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 5,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
 2. **코드 발급/해시**: `work/recall-vocab-web/build/make_codes.py`가 `RV-XXXX-XXXX` 50개와 SHA-256 해시를 만들어
    - `work/recall-vocab-web/build/codes.json` (해시 원본)
    - `downloads/recall_vocab_pro_codes.md` (판매자 보관용 코드표)

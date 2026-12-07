@@ -17,9 +17,9 @@
 
   /* ═══════════════ 1-b. PRO 이용권 (판매용) ═══════════════ */
 
-  /* 구매처 주소. 크몽·리틀리 판매 페이지가 열리면 이 값만 채우면 됩니다.
+  /* 구매처 주소. RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼(공개 제출 링크).
      비어 있으면 앱은 "판매처 연결 준비 중" 안내를 보여 줍니다. */
-  var PRO_BUY_URL = '';
+  var PRO_BUY_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform';
 
   /* 무료 체험: 기초(Level 1) 단어 중 처음 60개.
      학습·예문 빈칸 시험·1일차/3일차 단기 복습까지 열려 있습니다. */
@@ -4325,7 +4325,7 @@
   function proBuyHTML() {
     if (isPro()) return '';
     if (PRO_BUY_URL) {
-      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매하러 가기</a>';
+      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 5,900원)</a>';
     }
     return '<div class="pro-soon"><b>판매처 연결 준비 중입니다</b>' +
       '<span>3개월(90일) 이용권입니다. 크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
