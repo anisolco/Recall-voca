@@ -29,7 +29,7 @@ app.js                학습 엔진 + PRO 잠금 + SHA-256 이용권 검증 (코
 words_extra.js        확장 단어 5,700개 (app.js의 기본 300개와 합쳐 6,000)
 silver-heart.jpg      실버 픽셀 하트 캐릭터
 fonts/Galmuri11.woff2 픽셀 폰트(SIL OFL 1.1, fonts/OFL.txt)
-icons/                홈 화면 아이콘 (풀블리드 실버 하트, maskable 포함)
+icons/                홈 화면 아이콘 (딥네이비+실버 하트+'단어 정복' 풀블리드, maskable 포함 · 원본 downloads/rv_icon_fusion_1_pixel.png)
 og-image.png          링크 공유 카드 1200×630
 manifest.json         PWA 매니페스트
 sw.js                 오프라인 캐시 (파일 수정 시 CACHE 이름의 v 숫자를 올릴 것)
@@ -67,7 +67,7 @@ python3 -m http.server 8000
    를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
 3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
 4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
-5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v1'` 숫자를 올리세요.
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v4'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
 
 ## 이용권 동작
 
