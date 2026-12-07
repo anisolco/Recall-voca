@@ -1,0 +1,66 @@
+/* RECALL VOCAB 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
+   파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
+const CACHE = 'recall-vocab-web-v1';
+const ASSETS = [
+  './',
+  'index.html',
+  'styles.css',
+  'app.js',
+  'words_extra.js',
+  'silver-heart.jpg',
+  'fonts/Galmuri11.woff2',
+  'manifest.json',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/apple-touch-icon.png'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  /* 화면 이동은 네트워크 우선, 끊기면 캐시된 앱을 보여 준다. */
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(cache => cache.put('index.html', copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match('index.html').then(hit => hit || caches.match('./')))
+    );
+    return;
+  }
+
+  /* 나머지 파일은 캐시 우선(빠른 로딩), 없으면 받아서 저장. */
+  event.respondWith(
+    caches.match(req).then(hit => {
+      if (hit) return hit;
+      return fetch(req).then(res => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      });
+    })
+  );
+});

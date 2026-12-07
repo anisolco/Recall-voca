@@ -1,0 +1,76 @@
+# RECALL VOCAB — 판매용 웹앱
+
+영어 단어 6,000개를 에빙하우스 1·3·7·14·30일 복습으로 외우는 **웹앱(PWA)** 입니다.
+피클 앱 안의 미니앱(`miniapps/recall-vocab/`)은 그대로 두고, **판매·배포용으로 따로 만든 복사본**입니다.
+
+- 무료 체험: 기초(Level 1) 단어 **60개** — 학습 · 예문 빈칸 시험 · 1일/3일 단기 복습
+- PRO 이용권: **등록일부터 90일(3개월)** — 전체 6,000단어 · 7·14·30일 복습 · 오답 노트/대시보드 · 내 단어 · JSON 백업
+- 마스터 코드 `ANISOL-MASTER-2026`: 기간 제한 없음(검수·시연용, 판매 금지)
+
+## 파일
+
+```
+index.html            화면 뼈대 + PWA/OG 메타
+styles.css            실버 픽셀 테마 (miniapps/recall-vocab 스타일 + PRO 화면)
+app.js                학습 엔진 + PRO 잠금 + SHA-256 이용권 검증 (코드 원본 없음, 해시만)
+words_extra.js        확장 단어 5,700개 (app.js의 기본 300개와 합쳐 6,000)
+silver-heart.jpg      실버 픽셀 하트 캐릭터
+fonts/Galmuri11.woff2 픽셀 폰트(SIL OFL 1.1, fonts/OFL.txt)
+icons/                홈 화면 아이콘 (풀블리드 실버 하트, maskable 포함)
+og-image.png          링크 공유 카드 1200×630
+manifest.json         PWA 매니페스트
+sw.js                 오프라인 캐시 (파일 수정 시 CACHE 이름의 v 숫자를 올릴 것)
+```
+
+## 로컬에서 열기
+
+`file://`로 열면 서비스 워커는 동작하지 않지만 앱은 그대로 쓸 수 있습니다. 확인은 로컬 서버를 권합니다.
+
+```bash
+cd releases/recall-vocab-web
+python3 -m http.server 8000
+# 브라우저에서 http://localhost:8000
+```
+
+## 배포
+
+- **GitHub Pages**: 이 폴더를 저장소 루트로 올리고 Settings → Pages → Branch `main` / `/ (root)`. `.nojekyll` 포함됨.
+- **Netlify / Cloudflare Pages**: 폴더를 그대로 드래그하거나 빌드 없이 배포.
+- 배포 후 `index.html`의 `og:image`·`canonical`은 절대 주소로 바꾸는 편이 좋습니다(일부 SNS는 상대 경로를 못 읽습니다).
+
+## PRO 설정
+
+1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL = '';`에 판매 페이지 주소를 넣으면, 앱의 "판매처 연결 준비 중" 자리가 **구매 버튼**으로 바뀝니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다.
+2. **코드 발급/해시**: `work/recall-vocab-web/build/make_codes.py`가 `RV-XXXX-XXXX` 50개와 SHA-256 해시를 만들어
+   - `work/recall-vocab-web/build/codes.json` (해시 원본)
+   - `downloads/recall_vocab_pro_codes.md` (판매자 보관용 코드표)
+   를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
+3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
+4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v1'` 숫자를 올리세요.
+
+## 이용권 동작
+
+| 상태 | 화면 | 기능 |
+|---|---|---|
+| 무료 | 상단 `무료 체험`, 홈에 PRO 카드 | 기초 60단어 학습·시험·1·3일 복습 |
+| PRO (3개월) | 상단 `PRO D-77` | 전체 기능, 설정·이용권 화면에 "PRO 이용 중 · 남은 기간 D-77 · 2028.03.07까지" |
+| 만료 | 상단 `기간 만료`, 홈에 "3개월 이용권 기간이 만료되었습니다" | 무료 체험 상태로 복귀(학습 기록 유지), 새 코드 등록 안내 |
+| 마스터 | 상단 `PRO`, "기간 제한 없음" | 전체 기능, 만료 없음 |
+
+- 코드는 대문자·공백을 정리한 뒤 SHA-256으로 비교하며, 저장되는 것은 해시뿐입니다(`rv_license`).
+- 같은 기기에서 이미 쓴 코드는 `rv_used_codes`에 남아 재등록되지 않습니다.
+- 백업(JSON)에는 이용권이 포함되지 않아, 백업 파일을 나눠 써도 PRO가 따라가지 않습니다.
+
+## 검증
+
+`python3 work/recall-vocab-web/build/smoke.py` — 로컬 서버 + Playwright 크로미움으로
+390×844 · 320×568, 라이트/다크에서 무료 체험 · PRO 잠금 · 코드 등록 · 90일 표시 · 만료 복귀 · 백업/복원·
+콘솔 에러 0 · 가로 넘침 0을 확인하고 `work/recall-vocab-web/shots/`에 스크린샷을 남깁니다.
+결과 요약은 `work/recall-vocab-web/smoke-results.json`.
+
+## 알아 둘 점
+
+- 인증이 브라우저 안에서 이뤄지는 오프라인 방식이라, 같은 코드를 **다른 기기**에서 다시 등록하면 그 기기에서도 90일이 열립니다(같은 기기 재등록은 차단). 판매량이 늘면 서버 검증이나 1회용 코드로 바꾸는 것을 권합니다.
+- 학습 기록은 브라우저 `localStorage`에만 저장되고 서버로 보내지 않습니다.
+- 원본 `miniapps/recall-vocab/`은 이 작업에서 수정하지 않았습니다.

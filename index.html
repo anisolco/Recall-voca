@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E9EEF6">
+<title>RECALL VOCAB — 영어 단어 6,000 · 장기기억 복습</title>
+<meta name="description" content="에빙하우스 망각곡선으로 6,000단어를 1·3·7·14·30일 복습하는 영어 단어 앱. 예문 빈칸 시험, 오답 복습, 30일 장기기억 캐릭터. 기초 60단어 무료 체험.">
+<meta name="keywords" content="영단어, 영어 단어 암기, 에빙하우스, 망각곡선, 수능 영어, 단어장, 복습">
+<meta name="author" content="안이솔">
+<link rel="canonical" href="./">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="RECALL VOCAB">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RECALL VOCAB">
+<meta property="og:title" content="RECALL VOCAB — 영어 단어 6,000 · 장기기억 복습">
+<meta property="og:description" content="잊힐 때쯤 다시 만나는 6,000단어. 예문 빈칸 시험과 1·3·7·14·30일 복습으로 장기기억까지. 기초 60단어 무료 체험.">
+<meta property="og:image" content="og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RECALL VOCAB — 실버 픽셀 하트 캐릭터와 영어 단어 6,000">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RECALL VOCAB — 영어 단어 6,000 · 장기기억 복습">
+<meta name="twitter:description" content="잊힐 때쯤 다시 만나는 6,000단어. 기초 60단어 무료 체험.">
+<meta name="twitter:image" content="og-image.png">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" type="image/png" href="icons/favicon-16.png" sizes="16x16">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <svg class="brand-heart" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/><rect x="0" y="1" width="4" height="1"/><rect x="5" y="1" width="4" height="1"/><rect x="0" y="2" width="9" height="2"/><rect x="1" y="4" width="7" height="1"/><rect x="2" y="5" width="5" height="1"/><rect x="3" y="6" width="3" height="1"/><rect x="4" y="7" width="1" height="1"/></svg>
+      <span>RECALL <b>·</b> VOCAB</span>
+    </div>
+    <button class="pro-chip" id="pro-chip" data-action="open-pro" aria-label="PRO 이용권 안내">
+      <span class="pc-dot" aria-hidden="true"></span><span id="pro-chip-label">무료 체험</span>
+    </button>
+    <button class="icon-btn" data-action="open-settings" aria-label="설정">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="3" y="6" width="18" height="2"/><rect x="13" y="4" width="4" height="6"/>
+        <rect x="3" y="16" width="18" height="2"/><rect x="7" y="14" width="4" height="6"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<main class="main" id="main">
+  <section class="view active" id="view-home" aria-label="홈"></section>
+  <section class="view" id="view-learn" aria-label="학습"></section>
+  <section class="view" id="view-list" aria-label="단어장"></section>
+  <section class="view" id="view-stats" aria-label="통계"></section>
+  <section class="view" id="view-leveltest" aria-label="단어 레벨 테스트"></section>
+  <section class="view" id="view-intro" aria-label="학습 원리"></section>
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="주요 화면">
+  <div class="tabbar-inner">
+    <button class="tab active" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="11" y="3" width="2" height="2"/><rect x="9" y="5" width="6" height="2"/><rect x="6" y="7" width="12" height="2"/><rect x="3" y="9" width="18" height="2"/>
+        <rect x="5" y="11" width="3" height="10"/><rect x="16" y="11" width="3" height="10"/><rect x="5" y="19" width="14" height="2"/><rect x="10" y="14" width="4" height="7"/>
+      </svg>
+      <span>홈</span>
+    </button>
+    <button class="tab" data-tab="learn">
+      <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="4" width="16" height="2"/><rect x="4" y="18" width="16" height="2"/><rect x="4" y="6" width="2" height="12"/><rect x="18" y="6" width="2" height="12"/>
+        <rect x="8" y="8" width="8" height="2"/><rect x="8" y="12" width="5" height="2"/><rect x="8" y="15" width="9" height="1"/>
+      </svg>
+      <span>학습</span>
+    </button>
+    <button class="tab" data-tab="list">
+      <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="6" width="3" height="3"/><rect x="4" y="11" width="3" height="3"/><rect x="4" y="16" width="3" height="3"/>
+        <rect x="9" y="7" width="11" height="1"/><rect x="9" y="12" width="9" height="1"/><rect x="9" y="17" width="11" height="1"/>
+      </svg>
+      <span>단어장</span>
+    </button>
+    <button class="tab" data-tab="stats">
+      <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="14" width="4" height="6"/><rect x="10" y="9" width="4" height="11"/><rect x="16" y="4" width="4" height="16"/>
+      </svg>
+      <span>통계</span>
+    </button>
+  </div>
+</nav>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-backdrop" data-action="close-sheet"></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <span id="sheet-title">설정</span>
+      <button class="sheet-close" data-action="close-sheet" aria-label="닫기">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </div>
+    <div id="sheet-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="words_extra.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
