@@ -1547,7 +1547,7 @@
           '<span>마지막 단계까지 통과하면 장기기억 완성! 캐릭터 도감이 하나씩 열려요.</span></span></div>' +
       '</div>' +
       '<p class="gd-p" style="margin-top:10px;">아는 단어는 학습 화면에서 <b>「아는 단어 · 건너뛰기」</b>를 누르면 오늘 목표에서 빠지고, ' +
-      '그 자리는 다음 새 단어로 채워져요. ' + (isPro() ? '나만의 단어는 단어장에서 직접 추가할 수 있어요.' : '나만의 단어 추가·전체 단어장은 PRO 이용권에 들어 있어요.') + '</p>' +
+      '그 자리는 다음 새 단어로 채워져요. ' + (isPro() ? '나만의 단어는 단어장에서 직접 추가할 수 있어요.' : '나만의 단어 추가·전체 단어장은 3개월 이용권(PRO)에 들어 있어요.') + '</p>' +
       '</section>';
 
     html += '<div class="gd-actions">' +
@@ -4318,7 +4318,8 @@
       '<span class="pro-lock">' + SVG_LOCK + '</span></div>' +
       '<div class="pro-hero-body"><p class="pro-kicker">FREE TRIAL · 기초 ' + FREE_WORD_LIMIT + '단어</p>' +
       '<h2 class="pro-title">전체 ' + numTxt(baseWordCount()) + '단어를 열어요</h2>' +
-      '<p class="pro-sub">지금은 기초 ' + WORDS.length + '단어로 학습·시험·단기 복습을 해 볼 수 있어요.</p></div></div>';
+      '<p class="pro-sub">지금은 기초 ' + WORDS.length + '단어로 학습·시험·단기 복습을 해 볼 수 있어요. ' +
+      '3개월(90일) 이용권을 등록하면 전체가 열립니다.</p></div></div>';
   }
 
   function proBuyHTML() {
@@ -4327,7 +4328,7 @@
       return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매하러 가기</a>';
     }
     return '<div class="pro-soon"><b>판매처 연결 준비 중입니다</b>' +
-      '<span>크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
+      '<span>3개월(90일) 이용권입니다. 크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
       '이미 코드를 받으셨다면 아래에 등록해 주세요.</span></div>';
   }
 
@@ -4430,16 +4431,16 @@
     if (isPro() || licenseExpired()) return '';
     var html = '<section class="pro-card">' +
       '<div class="pro-card-top"><span class="pro-card-kicker">' + SVG_SPARK + 'PRO 이용권</span>' +
-      '<span class="pro-card-badge">기초 ' + WORDS.length + '단어 무료</span></div>' +
+      '<span class="pro-card-badge">3개월 이용권</span></div>' +
       '<h2 class="pro-card-title">외운 단어를<br>한 달 뒤에도 기억하려면</h2>' +
-      '<p class="pro-card-sub">에빙하우스 30일 복습과 전체 ' + numTxt(baseWordCount()) + '단어는 PRO에서 이어져요.</p>' +
+      '<p class="pro-card-sub">지금은 기초 ' + WORDS.length + '단어 무료 체험 중이에요. 3개월(90일) 이용권을 등록하면 에빙하우스 30일 복습과 전체 ' + numTxt(baseWordCount()) + '단어가 이어져요.</p>' +
       '<div class="pro-card-list">';
     for (var i = 0; i < PRO_FEATURES.length; i++) {
       html += '<div class="pro-card-item">' + SVG_LOCK + '<span><b>' + PRO_FEATURES[i].title + '</b>' +
         '<em>' + PRO_FEATURES[i].desc + '</em></span></div>';
     }
     html += '</div>' +
-      '<button class="btn primary" data-action="open-pro">PRO 이용권 안내 · 코드 등록</button>' +
+      '<button class="btn primary" data-action="open-pro">3개월 이용권 안내 · 코드 등록</button>' +
       '<p class="pro-card-note">' + (PRO_BUY_URL ? '구매처에서 코드를 받아 등록하면 바로 열려요.' : '판매처 연결 준비 중입니다. 이용권 코드는 지금도 등록할 수 있어요.') + '</p>' +
       '</section>';
     return html;
@@ -4450,8 +4451,8 @@
     return '<section class="card free-done">' +
       '<p class="fd-kicker">' + SVG_HEART + '무료 체험 완료</p>' +
       '<h2 class="fd-title">기초 ' + WORDS.length + '단어를 모두 만났어요</h2>' +
-      '<p class="fd-sub">여기서부터는 PRO 이용권이 필요해요. 전체 ' + numTxt(baseWordCount()) + '단어와 30일 장기기억 복습이 이어집니다.</p>' +
-      '<button class="btn primary" data-action="open-pro">PRO 이용권 안내</button>' +
+      '<p class="fd-sub">여기서부터는 3개월 이용권(PRO)이 필요해요. 전체 ' + numTxt(baseWordCount()) + '단어와 30일 장기기억 복습이 이어집니다.</p>' +
+      '<button class="btn primary" data-action="open-pro">3개월 이용권 안내</button>' +
       '<p class="fd-note">배운 단어와 복습 일정은 그대로 남아 있어요.</p>' +
       '</section>';
   }
@@ -4463,7 +4464,7 @@
         '<i class="lock-badge">' + SVG_LOCK + '</i></span>' +
       '<span class="lv-body"><span class="lv-kicker">LONG-TERM MEMORY</span>' +
       '<span class="lv-top"><span class="lv-name">30일 장기기억 · 캐릭터 도감</span><span class="lv-new">PRO</span></span>' +
-      '<span class="lv-count">7·14·30일 복습과 6단계 캐릭터가 <b>PRO</b>에서 열려요</span></span>' +
+      '<span class="lv-count">7·14·30일 복습과 6단계 캐릭터가 <b>3개월 이용권</b>에서 열려요</span></span>' +
       '<span class="eb-chev">›</span></button>';
   }
 
@@ -4488,9 +4489,9 @@
       '<div class="plp-row">' + SVG_LOCK + '복습 구간 분포와 30일 장기기억</div>' +
       '<div class="plp-row">' + SVG_LOCK + '오답 노트 다시 보기</div>' +
       '</div>' +
-      '<button class="btn primary" data-action="open-pro">PRO 이용권 안내</button>' +
+      '<button class="btn primary" data-action="open-pro">3개월 이용권 안내</button>' +
       '</section>';
-    html += '<p class="home-note">지금은 기초 ' + FREE_WORD_LIMIT + '단어의 학습·시험·단기 복습 기록만 보여요. 복습 일정은 계속 쌓이고 있으니, PRO를 등록하면 그대로 이어서 볼 수 있어요.</p>';
+    html += '<p class="home-note">지금은 기초 ' + FREE_WORD_LIMIT + '단어의 학습·시험·단기 복습 기록만 보여요. 복습 일정은 계속 쌓이고 있으니, 3개월 이용권(PRO)을 등록하면 그대로 이어서 볼 수 있어요.</p>';
     return html;
   }
 
@@ -4498,7 +4499,7 @@
   function lockedWrongReviewHTML(count) {
     return '<section class="card wrong-locked">' +
       '<div class="wl-top">' + SVG_LOCK + '<b>이번에 틀린 단어 ' + count + '개</b></div>' +
-      '<p class="wl-sub">오답 복습 노트(단어·예문 다시 보기, 연속 듣기)는 PRO 이용권에 들어 있어요. 틀린 단어는 오늘 복습과 1일차 일정에 그대로 담겼어요.</p>' +
+      '<p class="wl-sub">오답 복습 노트(단어·예문 다시 보기, 연속 듣기)는 3개월 이용권(PRO)에 들어 있어요. 틀린 단어는 오늘 복습과 1일차 일정에 그대로 담겼어요.</p>' +
       '<button class="btn ghost small" data-action="open-pro" data-feature="review">오답 복습 안내 보기</button>' +
       '</section>';
   }
@@ -4636,7 +4637,7 @@
       html += '<p class="sheet-note">백업은 학습 기록·복습 일정·설정·내 단어를 모두 담아요. 불러오면 지금 기록이 백업 시점으로 돌아가요.</p>';
     } else {
       html += '<button class="setting-row locked-row" data-action="open-pro" data-feature="backup"><span>' + SVG_LOCK + ' 학습 기록 백업 · 복원</span><b>PRO</b></button>';
-      html += '<p class="sheet-note">백업·복원은 PRO 이용권에 들어 있어요. 무료 체험 기록은 이 기기에 그대로 저장됩니다.</p>';
+      html += '<p class="sheet-note">백업·복원은 3개월 이용권(PRO)에 들어 있어요. 무료 체험 기록은 이 기기에 그대로 저장됩니다.</p>';
     }
     html += '<p class="sheet-note">한 번에 ' + target + '개까지 새 단어를 배정하고, 다 배우면 ' + target + '개를 한 번에 예문 빈칸 테스트로 확인해요. ' +
       '틀린 단어는 오늘 복습으로 들어가고, 세션 끝에 최대 두 번 더 시험 쳐요(한 단어 3회까지). 3번 틀리면 1일차 복습으로 넘겨요. ' +
