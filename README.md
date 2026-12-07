@@ -26,8 +26,10 @@ sw.js                 오프라인 캐시 (파일 수정 시 CACHE 이름의 v �
 
 ## 공개 주소
 
-- 앱: **https://anisolco.github.io/Recall-voca/** (GitHub Pages · 저장소 `anisolco/Recall-voca`)
-- `index.html`의 `canonical`·`og:url`·`og:image`, `manifest.json`의 `id`가 이 주소에 맞춰져 있습니다.
+- 저장소: **https://github.com/anisolco/Recall-voca** (`main` 브랜치에 배포본이 올라가 있음)
+- 앱 주소(예정): **https://anisolco.github.io/Recall-voca/** — GitHub Pages를 켜면 이 주소로 열립니다.
+- Pages 켜기: https://github.com/anisolco/Recall-voca/settings/pages → Branch `main` / `/ (root)` → Save
+- `index.html`의 `canonical`·`og:url`·`og:image`, `manifest.json`의 `id`가 위 주소에 맞춰져 있습니다.
 
 ## 로컬에서 열기
 
@@ -41,7 +43,7 @@ python3 -m http.server 8000
 
 ## 배포
 
-- **GitHub Pages**: 이 폴더를 저장소 루트로 올리고 Settings → Pages → Branch `main` / `/ (root)`. `.nojekyll` 포함됨.
+- **GitHub Pages**: `anisolco/Recall-voca`의 `main` 브랜치가 이 폴더 내용입니다. Settings → Pages → Branch `main` / `/ (root)`를 한 번 켜면 https://anisolco.github.io/Recall-voca/ 로 배포됩니다. `.nojekyll` 포함됨.
 - **Netlify / Cloudflare Pages**: 폴더를 그대로 드래그하거나 빌드 없이 배포.
 - 다른 주소로 옮기면 `index.html`의 `og:url`·`canonical`·`og:image`와 `manifest.json`의 `id`를 그 주소로 함께 바꿔 주세요.
 
