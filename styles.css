@@ -1539,8 +1539,7 @@
   .hw-body span em{font-style:normal; font-weight:800; color:#1D4ED8;}
   /* 320px대 좁은 화면: 상단바 여백을 줄여 PRO 배지까지 한 줄에 들어오게 한다. */
   @media (max-width:360px){
-    .topbar-inner{padding-left:14px; padding-right:14px; gap:8px;}
-    .topbar .brand{font-size:12.5px;}
+    .topbar-inner{padding-left:12px; padding-right:12px; gap:6px;}
   }
 
   @media (max-width:380px){

@@ -1,6 +1,6 @@
 /* RECALL VOCAB 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v3';
+const CACHE = 'recall-vocab-web-v4';
 const ASSETS = [
   './',
   'index.html',
@@ -9,11 +9,11 @@ const ASSETS = [
   'words_extra.js',
   'silver-heart.jpg',
   'fonts/Galmuri11.woff2',
-  'manifest.json',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
-  'icons/apple-touch-icon.png'
+  'manifest.json?v=3',
+  'icons/icon-192.png?v=3',
+  'icons/icon-512.png?v=3',
+  'icons/icon-maskable-512.png?v=3',
+  'icons/apple-touch-icon.png?v=3'
 ];
 
 self.addEventListener('install', event => {
