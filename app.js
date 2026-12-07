@@ -1305,7 +1305,9 @@
     settings.levelTested = true;
     settings.levelTestLevel = '';
     saveSettings();
+    var inOnboard = onboardStep === 'leveltest';
     ltExit();
+    if (inOnboard) return;   /* 온보딩에서는 4단계(사용법)로 이어진다 */
     openSettings();
     toast('원하는 레벨을 직접 골라 주세요.');
   }
@@ -1320,6 +1322,8 @@
     if (nav) nav.hidden = false;
     var main = document.getElementById('main');
     if (main && main.style) main.style.paddingBottom = '';
+    /* 첫 실행 온보딩 3단계로 연 레벨 테스트는 끝나면 4단계(사용법)로 잇는다. */
+    if (onboardStep === 'leveltest') { openOnboardingHowto(); return; }
     setTab(ltReturnTab || 'home');
   }
 
@@ -1364,7 +1368,7 @@
         '<button class="btn primary" data-action="lt-start">레벨 테스트 시작하기</button>' +
         (tested
           ? '<button class="lt-skip" data-action="lt-close">그냥 돌아가기</button>'
-          : '<button class="lt-skip" data-action="lt-skip">건너뛰고 직접 고르기</button>') +
+          : '<button class="lt-skip" data-action="lt-skip">' + (onboardStep === 'leveltest' ? '레벨 테스트 건너뛰기 ›' : '건너뛰고 직접 고르기') + '</button>') +
         '<button class="lt-skip" data-action="open-guide">학습 원리 보기 · 에빙하우스 복습 방식</button>' +
       '</div>' +
       '</section>';
@@ -1517,6 +1521,8 @@
 
   function guideHTML() {
     var tested = settings.levelTested === true;
+    /* 첫 실행 온보딩 중에는 닫기를 감춘다. 그 밖에(홈·설정·레벨 테스트)는 언제든 닫을 수 있다. */
+    var canClose = !onboardRunning();
     var html = '';
     html += '<div class="gd-wrap">';
     html += '<div class="gd-head">' +
@@ -1534,35 +1540,33 @@
       '</section>';
 
     html += '<section class="gd-card">' +
-      '<h2 class="gd-h">' + SVG_HEART + 'RECALL VOCAB은 이렇게 외워요</h2>' +
+      '<h2 class="gd-h">' + SVG_HEART + '단기기억 → 장기기억, 이렇게 넘어가요</h2>' +
       '<div class="gd-steps">' +
         '<div class="gd-step"><span class="gd-num">1</span><span class="gd-step-b">' +
-          '<b>하루 20단어 · 예문 빈칸 테스트</b>' +
-          '<span>새 단어를 예문 빈칸 객관식으로 바로 확인해요. 틀리면 최대 3회까지 다시 물어봐요.</span></span></div>' +
+          '<b>하루만 지나도 70%를 잊어요</b>' +
+          '<span>뇌가 「안 쓰는 정보」라고 판단하면 지워 버려요. 잊는 건 게을러서가 아니에요.</span></span></div>' +
         '<div class="gd-step"><span class="gd-num">2</span><span class="gd-step-b">' +
-          '<b>틀린 단어는 1·3·7·14·30일 복습</b>' +
-          '<span>에빙하우스 단계에 자동으로 저장되고, 잊힐 때쯤 알림으로 다시 만나요.</span></span></div>' +
+          '<b>잊기 직전에 꺼내면 다시 100%</b>' +
+          '<span>완전히 까먹기 직전, 머릿속에서 억지로 꺼내 보는 순간 기억이 되살아나요.</span></span></div>' +
         '<div class="gd-step"><span class="gd-num">3</span><span class="gd-step-b">' +
-          '<b>30일 복습 = 장기기억</b>' +
-          '<span>마지막 단계까지 통과하면 장기기억 완성! 캐릭터 도감이 하나씩 열려요.</span></span></div>' +
+          '<b>1·3·7·14·30일, 다섯 번이면 장기기억</b>' +
+          '<span>이 간격으로 다시 꺼내면 단기기억이 오래 가는 장기기억으로 넘어가요.</span></span></div>' +
       '</div>' +
       '<p class="gd-p" style="margin-top:10px;">아는 단어는 학습 화면에서 <b>「아는 단어 · 건너뛰기」</b>를 누르면 오늘 목표에서 빠지고, ' +
       '그 자리는 다음 새 단어로 채워져요. ' + (isPro() ? '나만의 단어는 단어장에서 직접 추가할 수 있어요.' : '나만의 단어 추가·전체 단어장은 3개월 이용권(PRO)에 들어 있어요.') + '</p>' +
       '</section>';
 
     html += '<div class="gd-actions">' +
-      (isPro()
-        ? '<button class="btn primary" data-action="guide-start">레벨 테스트 시작하기</button>' +
-          (tested ? '<button class="btn ghost" data-action="guide-close">닫기</button>' : '')
-        : '<button class="btn primary" data-action="guide-close">무료 체험 시작하기</button>' +
-          '<button class="btn ghost" data-action="open-pro">전체 6,000단어 보기</button>') +
+      '<button class="btn primary" data-action="intro-tab" data-intro="quiz">다음 · 이론 퀴즈 풀기 ›</button>' +
+      (canClose ? '<button class="btn ghost" data-action="guide-close">닫기</button>' : '') +
+      (!canClose && !isPro() ? '<button class="btn ghost" data-action="guide-close">무료 체험 시작하기</button>' : '') +
       '</div>';
     html += '<p class="gd-note">' +
       (isPro()
         ? (tested
-          ? '이 화면은 홈의 <b>학습 원리 보기</b>와 설정에서 언제든 다시 볼 수 있어요.'
-          : '레벨 테스트는 20문제예요. 이 화면은 홈의 <b>학습 원리 보기</b>에서 다시 볼 수 있어요.')
-        : '지금은 <b>기초 60단어 무료 체험</b>이에요. 이 화면은 홈의 <b>학습 원리 보기</b>에서 다시 볼 수 있어요.') +
+          ? '이 화면은 홈의 <b>학습 원리 · 사용법</b>와 설정에서 언제든 다시 볼 수 있어요.'
+          : '레벨 테스트는 20문제예요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.')
+        : '지금은 <b>기초 60단어 무료 체험</b>이에요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.') +
       '</p>';
     html += '</div>';
     return html;
@@ -1571,7 +1575,7 @@
   function renderGuide() {
     var view = document.getElementById('view-intro');
     if (!view) return;
-    view.innerHTML = guideHTML();
+    view.innerHTML = introShellHTML();
     var views = ['home', 'learn', 'list', 'stats', 'leveltest'];
     for (var i = 0; i < views.length; i++) {
       var v = document.getElementById('view-' + views[i]);
@@ -1590,6 +1594,10 @@
     closeSheet();
     stopSpeech();
     cancelAutoNext();
+    /* 열 때는 늘 1단계(이론 설명)부터. 퀴즈는 처음부터 다시 풀 수 있게 초기화한다. */
+    introTab = 'guide';
+    introQuiz = null;
+    onboardStep = '';
     renderGuide();
   }
 
@@ -1628,6 +1636,268 @@
   function guideActive() {
     var v = document.getElementById('view-intro');
     return !!(v && v.classList && v.classList.contains('active'));
+  }
+
+  /* ═══════════════ 2-g. 첫 실행 온보딩 (이론 → 이론 퀴즈 → 사용법) ═══════════════ */
+
+  /* view-intro 한 화면을 세 탭으로 나눠 쓴다.
+     1단계 guide(쉬운 이론 설명) → 2단계 quiz(3문제) → 3단계 howto(사용법) 순서가 첫 실행 흐름이다.
+     퀴즈·사용법을 봤다는 사실은 저장하지 않는다(기존 저장값·학습 기록은 그대로). */
+  var introTab = 'guide';
+  var introQuiz = null;
+  /* 첫 실행 온보딩 진행 상태: '' | 'leveltest' | 'howto'
+     이론 → 이론 퀴즈 → 레벨 테스트 → 사용법 순서로 이어진다. 저장하지 않는다. */
+  var onboardStep = '';
+
+  var INTRO_QUIZ = [
+    {
+      q: '에빙하우스 망각곡선에 따르면, 외운 단어를 복습하지 않으면 <b>하루 만에 약 몇 %</b>를 잊어버릴까요?',
+      opts: ['약 10%', '약 30%', '약 70%'],
+      answer: 2,
+      exp: '뇌가 「안 쓰는 정보」라고 판단해서 하루 만에 약 <b>70%</b>를 지워 버려요. 그래서 하루 뒤 첫 복습이 가장 중요해요.'
+    },
+    {
+      q: '단기기억을 오래 남는 <b>장기기억</b>으로 넘기는 가장 좋은 방법은?',
+      opts: ['한 번에 50번 깜빡이듯 읽기', '까먹기 직전 간격(1·3·7·14·30일)으로 직접 떠올리기'],
+      answer: 1,
+      exp: '완전히 잊기 직전에 머릿속에서 <b>억지로 꺼내는 인출 자극</b>이 장기기억을 만들어요.'
+    },
+    {
+      q: 'RECALL VOCAB에서 예문 빈칸 시험을 <b>3번 틀리면</b> 어떻게 될까요?',
+      opts: ['그냥 통과', '1일차로 돌아가 처음부터 다시 복습'],
+      answer: 1,
+      exp: '기억이 약한 단어는 <b>1일차부터 다시 다져야</b> 진짜 내 단어가 됩니다.'
+    }
+  ];
+
+  var QUIZ_MARK = ['①', '②', '③'];
+
+  function introTabsHTML() {
+    /* 어디서 열었든 탭으로 세 화면을 오갈 수 있게 한다. 레벨 테스트에서 잠깐 열었을 때는 숨긴다. */
+    if (guideFrom === 'lt') return '';
+    var tabs = [
+      { key: 'guide', label: '이론' },
+      { key: 'quiz', label: '이론 퀴즈' },
+      { key: 'howto', label: '사용법' }
+    ];
+    var html = '<div class="gd-tabs" role="tablist">';
+    for (var i = 0; i < tabs.length; i++) {
+      var on = introTab === tabs[i].key;
+      html += '<button class="gd-tab' + (on ? ' active' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') +
+        '" data-action="intro-tab" data-intro="' + tabs[i].key + '">' + tabs[i].label + '</button>';
+    }
+    return html + '</div>';
+  }
+
+  function introShellHTML() {
+    var body = introTab === 'quiz' ? introQuizHTML() : (introTab === 'howto' ? introHowtoHTML() : guideHTML());
+    return '<div class="gd-wrap">' + introTabsHTML() + body + '</div>';
+  }
+
+  /* 첫 실행 온보딩 흐름 중인지. view-intro를 'boot'로 열었을 때만 온보딩이다. */
+  function onboardRunning() {
+    return guideFrom === 'boot' &&
+      (onboardStep === 'leveltest' || onboardStep === 'howto' || settings.levelTested !== true);
+  }
+
+  /* 판매용 웹 빌드에서 무료 상태면 레벨 테스트가 잠겨 있다(build.py의 isPro). */
+  function levelTestAvailable() {
+    return !(typeof isPro === 'function' && !isPro());
+  }
+
+  /* 3단계: 레벨 테스트. 여기서 레벨을 진단하고, 마치면 4단계(사용법)로 이어진다. */
+  function onboardingLevelTest() {
+    if (settings.introSeen !== true) { settings.introSeen = true; saveSettings(); }
+    if (!levelTestAvailable()) { openOnboardingHowto(); return; }
+    onboardStep = 'leveltest';
+    hideGuideView();
+    ltOpen('onboard');
+  }
+
+  /* 4단계: 사용법. 레벨 테스트를 마치거나 건너뛰면 이 화면을 보여 준다. */
+  function openOnboardingHowto() {
+    onboardStep = 'howto';
+    guideFrom = 'boot';
+    introTab = 'howto';
+    introQuiz = null;
+    ltState = null;
+    renderGuide();
+  }
+
+  function setIntroTab(tab) {
+    if (tab !== 'quiz' && tab !== 'guide' && tab !== 'howto') return;
+    introTab = tab;
+    if (tab === 'quiz' && !introQuiz) startIntroQuiz();
+    renderGuide();
+  }
+
+  /* ── 2단계: 이론 퀴즈 (3문제) ── */
+
+  function startIntroQuiz() {
+    introQuiz = { index: 0, picked: -1, correct: 0, done: false };
+  }
+
+  function introQuizHTML() {
+    if (!introQuiz) startIntroQuiz();
+    var total = INTRO_QUIZ.length;
+    var q = INTRO_QUIZ[introQuiz.index];
+    var picked = introQuiz.picked;
+    var answered = picked >= 0;
+    var html = '';
+
+    html += '<div class="gd-head">' +
+      '<span class="gd-kicker">' + SVG_SPARK + '장기기억 이론 테스트</span>' +
+      '<h1 class="gd-title">방금 읽은 이론,<br><b>3문제</b>로 확인해요</h1>' +
+      '<p class="gd-sub">몰라도 괜찮아요. 누르면 바로 <b>이유</b>를 알려 드려요.</p>' +
+      '</div>';
+
+    html += '<section class="gd-card qz-card">';
+    html += '<div class="qz-top">' +
+      '<span class="qz-step">' + (introQuiz.done ? '결과' : 'Q' + (introQuiz.index + 1) + ' / ' + total) + '</span>' +
+      '<span class="qz-dots">';
+    for (var d = 0; d < total; d++) {
+      var dotOn = introQuiz.done || d < introQuiz.index || (d === introQuiz.index && answered);
+      html += '<i class="qz-dot' + (dotOn ? ' on' : '') + '"></i>';
+    }
+    html += '</span>';
+    if (!introQuiz.done) html += '<button class="qz-skip" data-action="quiz-skip">건너뛰기 ›</button>';
+    html += '</div>';
+
+    if (introQuiz.done) {
+      html += quizResultHTML();
+    } else {
+      html += '<p class="qz-q">' + q.q + '</p><div class="qz-opts">';
+      for (var i = 0; i < q.opts.length; i++) {
+        var cls = 'qz-opt';
+        if (answered) {
+          if (i === q.answer) cls += ' correct';
+          else if (i === picked) cls += ' wrong';
+        }
+        html += '<button class="' + cls + '"' + (answered ? ' disabled' : '') +
+          ' data-action="quiz-pick" data-opt="' + i + '">' +
+          '<span class="qz-mark">' + QUIZ_MARK[i] + '</span><span>' + q.opts[i] + '</span></button>';
+      }
+      html += '</div>';
+      if (answered) {
+        html += '<div class="qz-exp' + (picked === q.answer ? ' ok' : '') + '">' +
+          '<b>' + (picked === q.answer ? '정답이에요!' : '아쉬워요 · 정답은 ' + QUIZ_MARK[q.answer]) + '</b>' +
+          '<p>' + q.exp + '</p></div>';
+      }
+    }
+    html += '</section>';
+
+    if (answered && !introQuiz.done) {
+      html += '<div class="gd-actions"><button class="btn primary" data-action="quiz-next">' +
+        (introQuiz.index + 1 < total ? '다음 문제' : '결과 보기') + '</button></div>';
+    }
+    if (introQuiz.done) {
+      html += '<div class="gd-actions">' +
+        '<button class="btn primary" data-action="onboard-leveltest">' +
+        (levelTestAvailable() ? '다음 · 레벨 테스트 ›' : '다음 · 사용법 보기 ›') + '</button>' +
+        '<button class="btn ghost" data-action="quiz-retry">다시 풀기</button>' +
+        (onboardRunning() ? '' : '<button class="btn ghost" data-action="guide-close">닫기</button>') +
+        '</div>' +
+        '<p class="gd-note">이 퀴즈는 점수에 들어가지 않아요. 상단 <b>이론 퀴즈</b> 탭에서 언제든 다시 풀 수 있어요.</p>';
+    }
+    return html;
+  }
+
+  function quizResultHTML() {
+    var n = introQuiz.correct;
+    var line = n === 3 ? '완벽해요. 이론은 이제 마스터예요!'
+      : (n === 2 ? '거의 다 왔어요. 하나만 더 기억하면 완벽해요.'
+        : '괜찮아요. 이제부터 앱이 대신 챙겨 줄게요.');
+    return '<div class="qz-result">' +
+      '<p class="qz-result-label">3문제 중</p>' +
+      '<p class="qz-score">' + n + '<small> / 3</small></p>' +
+      '<p class="qz-result-line">' + line + '</p>' +
+      '</div>';
+  }
+
+  function quizPick(opt) {
+    if (!introQuiz || introQuiz.done || introQuiz.picked >= 0) return;
+    var q = INTRO_QUIZ[introQuiz.index];
+    if (!(opt >= 0 && opt < q.opts.length)) return;
+    introQuiz.picked = opt;
+    if (opt === q.answer) introQuiz.correct = introQuiz.correct + 1;
+    renderGuide();
+  }
+
+  function quizNext() {
+    if (!introQuiz || introQuiz.done || introQuiz.picked < 0) return;
+    if (introQuiz.index + 1 < INTRO_QUIZ.length) {
+      introQuiz.index = introQuiz.index + 1;
+      introQuiz.picked = -1;
+      renderGuide();
+      return;
+    }
+    introQuiz.done = true;
+    renderGuide();
+  }
+
+  function quizSkip() {
+    if (onboardRunning()) { onboardingLevelTest(); return; }
+    introTab = 'howto';
+    renderGuide();
+  }
+
+  /* ── 3단계: 사용법 ── */
+
+  /* 판매용 웹 빌드(build.py)에는 isPro()가 들어 있다. 무료 상태에서는 레벨 테스트가 잠겨 있으므로
+     마지막 버튼이 무료 체험 홈으로 이어진다(미니앱에는 isPro가 없어 항상 startFromGuide). */
+  function onboardingStartLabel() {
+    if (typeof isPro === 'function' && !isPro()) return '무료 체험 시작하기';
+    return '학습 시작하기';
+  }
+
+  /* 4단계 완료: 온보딩을 닫고 홈(본 화면)으로. 레벨은 이미 3단계에서 정해졌다. */
+  function onboardingStart() {
+    if (settings.introSeen !== true) { settings.introSeen = true; saveSettings(); }
+    onboardStep = '';
+    if (typeof isPro === 'function' && !isPro()) { closeGuide(); return; }
+    hideGuideView();
+    setTab('home');
+  }
+
+  function introHowtoHTML() {
+    var firstRun = onboardRunning();
+    var html = '';
+    html += '<div class="gd-head">' +
+      '<span class="gd-kicker">' + SVG_HEART + '사용법</span>' +
+      '<h1 class="gd-title">딱 <b>3단계</b>면 끝나요</h1>' +
+      '<p class="gd-sub">하루 20개, 5분이면 충분해요.<br>제일 중요한 건 <b>2단계 시험</b>이에요.</p>' +
+      '</div>';
+
+    html += '<section class="gd-card">' +
+      '<h2 class="gd-h">' + SVG_SPARK + '이렇게 쓰면 돼요</h2>' +
+      '<div class="hw-steps">' +
+        '<div class="hw-step"><span class="hw-num">1</span><span class="hw-body">' +
+          '<em class="hw-step-label">STEP 1</em><b>오늘 단어 익히기</b>' +
+          '<span>발음 · 뜻 · 예문을 보며 가볍게 눈도장만 찍어요. 하루 20개가 기본이고 홈에서 목표를 바꿀 수 있어요.</span></span></div>' +
+        '<div class="hw-step"><span class="hw-num">2</span><span class="hw-body">' +
+          '<em class="hw-step-label">STEP 2</em><b>예문 빈칸 시험</b>' +
+          '<span>문맥 속에서 직접 떠올려요. 기회는 <em>3번</em>, 3회 오답이면 그 단어는 <em>1일차</em>로 돌아가 다시 다져요.</span></span></div>' +
+        '<div class="hw-step"><span class="hw-num">3</span><span class="hw-body">' +
+          '<em class="hw-step-label">STEP 3</em><b>1·3·7·14·30일 복습</b>' +
+          '<span>복습 날짜에 맞춰 <em>5분씩</em>만 다시 꺼내 보면 장기기억 완성. 30일을 넘긴 단어는 캐릭터 도감이 열려요.</span></span></div>' +
+      '</div>' +
+      '<p class="gd-p" style="margin-top:10px;">아는 단어는 <b>「아는 단어 · 건너뛰기」</b>로 빼면 오늘 목표에서 빠져요. ' +
+      '복습 알림은 <b>설정</b>에서 시간을 정할 수 있어요.</p>' +
+      '</section>';
+
+    if (firstRun) {
+      html += '<div class="gd-actions">' +
+        '<button class="btn primary" data-action="onboard-start">' + onboardingStartLabel() + '</button>' +
+        '<button class="btn ghost" data-action="intro-tab" data-intro="guide">이론 다시 보기</button>' +
+        '</div>';
+    } else {
+      html += '<div class="gd-actions">' +
+        '<button class="btn primary" data-action="intro-tab" data-intro="guide">이론 다시 보기</button>' +
+        '<button class="btn ghost" data-action="guide-close">닫기</button>' +
+        '</div>';
+    }
+    html += '<p class="gd-note">홈 맨 위의 <b>학습 원리 · 사용법</b>과 설정에서 언제든 다시 볼 수 있어요.</p>';
+    return html;
   }
 
   /* ═══════════════ 2-b. 복습 알림 시간 ═══════════════ */
@@ -2816,8 +3086,8 @@
     var html = '';
     html += '<button class="gd-hero-btn" data-action="open-guide">' +
       '<span class="gd-hero-left">' + SVG_HEART +
-        '<span><span class="gd-hero-title">✨ 학습 원리 보기</span>' +
-        '<span class="gd-hero-sub">에빙하우스 망각곡선 · 장기기억 복습 방식</span></span>' +
+        '<span><span class="gd-hero-title">🧠 학습 원리 · 사용법</span>' +
+        '<span class="gd-hero-sub">장기기억 이론 퀴즈 · 사용법 · 복습 방식</span></span>' +
       '</span>' +
       '<span class="gd-hero-pill">자세히 ›</span>' +
     '</button>';
@@ -4616,7 +4886,7 @@
     html += '<p class="sheet-label">이용권</p>';
     html += proSettingsRowHTML();
     html += '<button class="setting-row" data-action="open-guide">' +
-      '<span>' + SVG_HEART + ' 학습 원리 보기</span><b>에빙하우스 복습 ›</b></button>';
+      '<span>' + SVG_HEART + ' 학습 원리 · 사용법</span><b>이론 · 사용법 ›</b></button>';
     html += '<p class="sheet-label">일일 신규 목표 <span class="sheet-lv">' + target + '개</span></p>';
     html += '<div class="chip-scroll wrap">' + targetChipsHTML() + '</div>';
     html += '<div class="time-custom" style="margin-top:9px;">' +
@@ -4976,6 +5246,14 @@
     if (name === 'open-guide') { openGuide(ltState ? 'lt' : activeTab); return; }
     if (name === 'guide-start') { startFromGuide(); return; }
     if (name === 'guide-close') { closeGuide(); return; }
+    if (name === 'intro-tab') { setIntroTab(el.getAttribute('data-intro')); return; }
+    if (name === 'quiz-pick') { quizPick(Number(el.getAttribute('data-opt'))); return; }
+    if (name === 'quiz-next') { quizNext(); return; }
+    if (name === 'quiz-skip') { quizSkip(); return; }
+    if (name === 'quiz-retry') { startIntroQuiz(); renderGuide(); return; }
+    if (name === 'onboard-start') { onboardingStart(); return; }
+    if (name === 'onboard-leveltest') { onboardingLevelTest(); return; }
+    if (name === 'onboard-howto') { openOnboardingHowto(); return; }
     if (name === 'skip-word') { skipNewWord(); return; }
     if (name === 'restore-word') { restoreSkipped(el.getAttribute('data-word')); return; }
     if (name === 'open-add-word') { openAddWord(); return; }
