@@ -180,8 +180,7 @@
   }
   function isPro() {
     if (!license || license.plan !== 'pro') return false;
-    /* 이미 기기에 저장된 「기간 제한 없음」 이용권은 그대로 인정한다(새로 넣는 경로는 없다).
-       새로 등록하는 코드는 모두 90일 이용권이라 목록에 있는 해시만 통과한다. */
+    /* 이미 기기에 저장된 「기간 제한 없음」 이용권은 그대로 인정한다(새로 넣는 경로는 없다). */
     if (isLifetime()) return true;
     if (PRO_CODE_SHA256.indexOf(license.hash) < 0) return false;
     return expiryMs() > nowMs();
@@ -3111,7 +3110,7 @@
     if (Object.prototype.toString.call(s.recallModes) !== '[object Array]') s.recallModes = [];
     for (var mi = 0; mi < s.recallQueue.length; mi++) {
       var mv = s.recallModes[mi];
-      if (mv !== 'm2w' && mv !== 'ex' && mv !== 'ex2' && mv !== 'w2m' && mv !== 'en_mismatch') {
+      if (mv !== 'm2w' && mv !== 'ex' && mv !== 'ex2' && mv !== 'w2m' && mv !== 'en_mismatch' && mv !== 'match') {
         s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
       }
     }
@@ -3786,6 +3785,7 @@
         fmtTime12(reviewTime()) + ' 알림<i>변경</i></button>' +
       '</section>';
     html += rpgMiniHTML();
+    html += gxHubCardHTML();
     html += trialStripHTML();
     html += masterCardHTML();
     html += '<div class="chip-scroll">' + levelChips() + '</div>';
@@ -4058,6 +4058,8 @@
     }
     /* 새 문제면 제한 시간을 만땅에서 다시 시작하고, 피드백 중이면 멈춘다. */
     ttSync();
+    /* ⚡ 2회차 짝 맞추기 판의 시계도 화면에 맞춰 정리한다. */
+    matchSync();
   }
 
   function idleHTML() {
@@ -4095,6 +4097,8 @@
           (left && available ? '<p class="learn-hint">아는 단어는 <b>건너뛰기</b>로 빼면 오늘 목표에서 빠지고, 모르는 단어 ' + target + '개를 채워 외워요.</p>' : '') +
           '</div>') +
       '</section>';
+
+    html += '<button class="gx-link" data-action="open-game" data-game="">🎮 게임 챌린지 · 배운 단어로 한 판</button>';
 
     if (!isPro() && !available) html += freePoolDoneHTML();
     if (todays.length) {
@@ -4366,6 +4370,10 @@
   function isFirstReviewStep(p) {
     return !!p && p.skipped !== true && stepOf(p) === 1;
   }
+  /* 2회차(3일차, step 2) — ⚡ 스피드 짝 맞추기 */
+  function isSecondReviewStep(p) {
+    return !!p && p.skipped !== true && stepOf(p) === 2;
+  }
   function isThirdReviewStep(p) {
     return !!p && p.skipped !== true && stepOf(p) === 3;
   }
@@ -4377,13 +4385,14 @@
   }
 
   /* 이 단어를 지금 어떤 유형으로 낼지:
-     'm2w'(뜻 → 영어) · 'ex2'(두 번째 예문 빈칸) · 'w2m'(영어 → 한글 뜻) ·
-     'en_mismatch'(영영 뜻이 잘못 연결된 단어) · 'ex'(예문 빈칸).
+     'm2w'(뜻 → 영어) · 'match'(2회차 · 스피드 짝 맞추기) · 'ex2'(두 번째 예문 빈칸) ·
+     'w2m'(영어 → 한글 뜻) · 'en_mismatch'(영영 뜻이 잘못 연결된 단어) · 'ex'(예문 빈칸).
      예문·뜻·영영 뜻이 없는 내 단어는 기존 예문 빈칸으로 안전하게 나간다. */
   function questionModeFor(id) {
     var w = WORD_MAP[id];
     if (!w) return 'ex';
     if (isFirstReviewStep(progress[id]) && exampleHasWord(w)) return 'm2w';
+    if (isSecondReviewStep(progress[id]) && w.word && String(w.meaning || '')) return 'match';
     if (isThirdReviewStep(progress[id]) && secondExample(w)) return 'ex2';
     if (isFourthReviewStep(progress[id]) && String(w.meaning || '')) return 'w2m';
     if (isFifthReviewStep(progress[id]) && englishDefinition(w)) return 'en_mismatch';
@@ -4403,6 +4412,7 @@
       if (modes[i] === 'ex2') return 'ex2';
       if (modes[i] === 'w2m') return 'w2m';
       if (modes[i] === 'en_mismatch') return 'en_mismatch';
+      if (modes[i] === 'match') return 'match';
       return 'ex';
     }
     return questionModeFor(s.recallQueue[i]);
@@ -4538,6 +4548,12 @@
     var wrong = (session.result === 'wrong');
     /* 이 문제에 쓸 문장 — 3회(7일차) 복습은 두 번째 예문, 나머지는 기본 예문. */
     var mode = modeAt(session, session.recallIndex);
+    /* ⚡ 2회차(3일차) 복습은 4쌍 스피드 짝 맞추기로 낸다.
+       짝을 이룰 단어가 하나뿐이면(재시험 마지막 등) 아래 4지선다로 안전하게 낸다. */
+    if (mode === 'match') {
+      if (matchGroupAt(session.recallIndex).length >= 2) return matchScreenHTML();
+      mode = 'ex';
+    }
     var sent = sentenceOf(w, mode);
     /* 예문이 없거나 예문에 단어가 없는 내 단어는 「뜻 맞추기」 문제로 낸다. */
     var meaningQuiz = !sent.en || !exampleHasWord(w, sent.en);
@@ -4964,7 +4980,7 @@
     applyGrade('good', true);
   }
 
-  function applyGrade(grade, hold) {
+  function applyGrade(grade, hold, quiet) {
     if (!session || session.phase !== 'recall') return;
     var id = session.recallQueue[session.recallIndex];
     var round = session.recallRounds[session.recallIndex] || 0;
@@ -5044,10 +5060,11 @@
     if (isRetest) session.retestAttempts = (session.retestAttempts || 0) + 1;
 
     if (hold) {
-      /* 저장만 하고 화면은 정답 공개 상태로 둔다. renderLearn이 자동 전환을 건다. */
+      /* 저장만 하고 화면은 정답 공개 상태로 둔다. renderLearn이 자동 전환을 건다.
+         quiet(짝 맞추기)는 판 전체를 채점한 뒤 한 번만 그린다. */
       session.saved = true;
       saveSession();
-      renderLearn();
+      if (!quiet) renderLearn();
       return;
     }
     advanceRecall(grade, isRetest, requeue);
@@ -6173,6 +6190,8 @@
   }
   function ttKeyOf() {
     if (!session || session.phase !== 'recall' || !session.recallQueue) return '';
+    /* 짝 맞추기 판은 자체 시계(mt)를 쓴다 — 문제 타이머는 쉰다. */
+    if (modeAt(session, session.recallIndex) === 'match') return '';
     var id = session.recallQueue[session.recallIndex] || '';
     return (session.sid || 'r') + '|' + session.recallIndex + '|' + id + '|' + session.recallQueue.length;
   }
@@ -6334,6 +6353,1179 @@
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) { tt.last = ttNow(); ttSync(); }
   });
+
+  /* ═══════════════ 9-e. ⚡ 스피드 짝 맞추기 (2회차 · 3일차 복습) ═══════════════
+     2회차 복습은 한 단어씩 묻지 않고, 최대 4쌍을 한 판에 모아 왼쪽 영단어 ↔ 오른쪽 한글 뜻을
+     제한 시간 안에 잇는다. 채점은 기존 복습 규칙 그대로다.
+       · 짝을 맞힌 단어 → 「좋음(Good)」저장, 다음 단계로
+       · 한 번이라도 잘못 이은 단어 → 오답(Again) 저장, 세션 마지막 재시험 큐로
+       · 시간이 다 되면 아직 잇지 못한 단어도 오답으로 저장
+     3회까지 틀린 단어는 기존처럼 1일차 복습으로 넘긴다. */
+
+  var MT_BASE_MS = 4000;      /* 판마다 기본으로 주는 시간 */
+  var MT_PAIR_MS = 5000;      /* 한 쌍마다 더 주는 시간 */
+  var MT_MAX_PAIRS = 4;
+  var mt = {
+    key: '', group: [], ids: [], wOrder: [], mOrder: [],
+    selSide: '', selId: '', failed: {}, matched: {},
+    total: 0, left: 0, timer: null, running: false, last: 0, lastSec: -1,
+    done: false, timeout: false, endTimer: null
+  };
+
+  /* 지금 차례(recallIndex)부터 이어지는 짝 맞추기 단어들의 큐 위치. 최대 4쌍. */
+  function matchGroupAt(start) {
+    var out = [];
+    if (!session || !session.recallQueue) return out;
+    for (var i = start; i < session.recallQueue.length && out.length < MT_MAX_PAIRS; i++) {
+      if (modeAt(session, i) !== 'match') break;
+      out.push(i);
+    }
+    return out;
+  }
+
+  function matchKeyOf(group) {
+    return (session ? (session.sid || 'r') : 'x') + '|' + group.join(',') + '|' + group.length;
+  }
+
+  function matchTimeTotal(n) { return MT_BASE_MS + MT_PAIR_MS * n; }
+
+  /* renderLearn이 부를 때마다 화면과 시계를 맞춘다. */
+  function matchSync() {
+    if (!session || session.phase !== 'recall' || modeAt(session, session.recallIndex) !== 'match') { matchStop(); return; }
+    var group = matchGroupAt(session.recallIndex);
+    if (group.length < 2) { matchStop(); return; }
+    if (mt.key !== matchKeyOf(group)) { matchBegin(matchKeyOf(group), group); return; }
+    if (mt.done) { matchStopTimer(); return; }
+    if (!mt.running) matchRun();
+  }
+
+  function matchBegin(key, group) {
+    matchStopTimer();
+    if (mt.endTimer) { clearTimeout(mt.endTimer); mt.endTimer = null; }
+    mt.key = key;
+    mt.group = group.slice();
+    mt.ids = [];
+    for (var i = 0; i < group.length; i++) mt.ids.push(session.recallQueue[group[i]]);
+    mt.wOrder = shuffleIds(mt.ids.slice());
+    mt.mOrder = shuffleIds(mt.ids.slice());
+    mt.selSide = '';
+    mt.selId = '';
+    mt.failed = {};
+    mt.matched = {};
+    mt.done = false;
+    mt.timeout = false;
+    mt.total = matchTimeTotal(group.length);
+    mt.left = mt.total;
+    mt.lastSec = -1;
+    matchRun();
+  }
+
+  function matchRun() {
+    if (mt.running) return;
+    mt.running = true;
+    mt.last = ttNow();
+    mt.timer = setInterval(matchTick, 100);
+  }
+
+  function matchStopTimer() {
+    mt.running = false;
+    if (mt.timer) { clearInterval(mt.timer); mt.timer = null; }
+  }
+
+  function matchStop() {
+    matchStopTimer();
+    if (mt.endTimer) { clearTimeout(mt.endTimer); mt.endTimer = null; }
+    mt.key = '';
+    mt.done = false;
+  }
+
+  /* 정답 공개·시트·화면 밖·다른 탭에서는 시계가 흐르지 않는다. */
+  function matchHeld() {
+    if (!session || session.phase !== 'recall' || !mt.running || mt.done) return true;
+    if (sheetMode) return true;
+    if (activeTab !== 'learn') return true;
+    if (typeof document !== 'undefined' && document.hidden) return true;
+    return false;
+  }
+
+  function matchTick() {
+    if (!mt.running || mt.done) { matchStopTimer(); return; }
+    if (!document.getElementById('mt-sec')) { matchStopTimer(); return; }
+    if (matchHeld()) { mt.last = ttNow(); return; }
+    var now = ttNow(), dt = now - mt.last;
+    mt.last = now;
+    if (!(dt > 0)) return;
+    mt.left -= dt;
+    var sec = Math.ceil(Math.max(0, mt.left) / 1000);
+    if (sec !== mt.lastSec) {
+      mt.lastSec = sec;
+      if (sec >= 1 && sec <= 3) sfxPlay('tick');
+    }
+    if (mt.left <= 0) {
+      mt.left = 0;
+      matchPaint();
+      matchStopTimer();
+      matchTimeoutRound();
+      return;
+    }
+    matchPaint();
+  }
+
+  function matchPaint() {
+    var pct = mt.total ? Math.max(0, Math.min(100, mt.left / mt.total * 100)) : 0;
+    var fill = document.getElementById('mt-fill');
+    if (fill) fill.style.width = pct.toFixed(2) + '%';
+    var sec = document.getElementById('mt-sec');
+    if (sec) sec.textContent = String(Math.ceil(mt.left / 1000));
+    var clock = document.getElementById('mt-clock');
+    if (clock) {
+      var cls = 'mt-clock';
+      if (mt.left <= 3000) cls += ' danger';
+      else if (mt.left <= mt.total * 0.4) cls += ' warn';
+      if (clock.className !== cls) clock.className = cls;
+    }
+  }
+
+  function matchTileHTML(side, id, text) {
+    var cls = 'mt-tile mt-' + side;
+    var done = !!mt.matched[id];
+    var fail = !!mt.failed[id];
+    if (done) cls += ' is-done';
+    else if (fail) cls += ' is-fail';
+    if (mt.selSide === side && mt.selId === id) cls += ' is-sel';
+    var mark = done ? '<span class="mt-mark" aria-hidden="true">✓</span>'
+      : (fail ? '<span class="mt-mark" aria-hidden="true">!</span>' : '');
+    return '<button class="' + cls + '" data-action="mt-pick" data-side="' + side + '" data-id="' + esc(id) + '"' +
+      (done ? ' disabled' : '') + ' aria-pressed="' + ((mt.selSide === side && mt.selId === id) ? 'true' : 'false') + '">' +
+      mark + '<span>' + esc(text) + '</span></button>';
+  }
+
+  function matchScreenHTML() {
+    var group = matchGroupAt(session.recallIndex);
+    var key = matchKeyOf(group);
+    if (mt.key !== key) matchBegin(key, group);
+    var total = session.recallQueue.length;
+    var round = session.recallRounds[session.recallIndex] || 0;
+    var isRetest = round > 0;
+    var attemptTag = attemptTagOf(round);
+    var retestLeft = retestLeftIn(session.recallIndex);
+    var left = mt.ids.length - countKeys(mt.matched);
+
+    var sub = (session.recallIndex + 1) + ' / ' + total + ' · ';
+    sub += isRetest
+      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개 · 짝 맞추기')
+      : '2회차 복습 · 영단어와 뜻을 이어 보세요';
+
+    var html = '';
+    html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
+    html += autoChipHTML();
+    html += '<section class="card learn-card mt-card">' +
+      '<div class="mt-top"><span class="mt-kicker">⚡ SPEED MATCH</span>' +
+        (isRetest ? '<span class="mt-badge">' + attemptTag + '</span>' : '<span class="mt-badge">2회 복습 · ' + mt.ids.length + '쌍</span>') +
+        '<span class="mt-clock" id="mt-clock"><b id="mt-sec">' + Math.ceil(Math.max(0, mt.left) / 1000) + '</b>s</span></div>' +
+      '<div class="mt-track"><i id="mt-fill" style="width:' + (mt.total ? Math.max(0, Math.min(100, mt.left / mt.total * 100)).toFixed(2) : 100) + '%"></i></div>' +
+      '<p class="mt-ask">' + (mt.done ? (mt.timeout ? '시간 초과!' : '짝을 모두 맞혔어요!') : '왼쪽 영단어와 오른쪽 한글 뜻을 차례로 눌러 짝을 맞히세요') + '</p>' +
+      '<div class="mt-board"><div class="mt-col">';
+    for (var wi = 0; wi < mt.wOrder.length; wi++) {
+      var ww = WORD_MAP[mt.wOrder[wi]];
+      if (ww) html += matchTileHTML('w', ww.id, ww.word);
+    }
+    html += '</div><div class="mt-col">';
+    for (var mi2 = 0; mi2 < mt.mOrder.length; mi2++) {
+      var mw = WORD_MAP[mt.mOrder[mi2]];
+      if (mw) html += matchTileHTML('m', mw.id, mw.meaning);
+    }
+    html += '</div></div>';
+    if (mt.done) {
+      html += '<div class="mt-banner' + (mt.timeout ? ' timeout' : '') + '">' +
+        (mt.timeout
+          ? '시간 초과 · 아직 잇지 못한 단어는 오늘 복습으로 돌아가요'
+          : '완벽해요! ' + countKeys(mt.matched) + '쌍을 모두 이었어요') + '</div>';
+    } else {
+      html += '<p class="mt-note">맞히면 초록색으로 남아요 · 잘못 이은 영단어는 오답으로 기록되고, 남은 ' + left + '쌍을 마저 이어야 해요</p>';
+    }
+    html += '</section>';
+    return html;
+  }
+
+  /* 타일 탭 — 영단어를 고르고 뜻을 누르면 채점한다. 반대 순서도 된다.
+     한 번 틀린 단어도 판을 끝까지 이을 수 있게 남겨 둔다(채점은 이미 오답으로 끝났다). */
+  function matchPick(side, id) {
+    if (!session || session.phase !== 'recall' || mt.done || !mt.running) return;
+    if (!WORD_MAP[id] || mt.matched[id]) return;
+    if (!mt.selSide) { mt.selSide = side; mt.selId = id; sfxPlay('tick'); renderLearn(); return; }
+    if (mt.selSide === side) {
+      if (mt.selId === id) { mt.selSide = ''; mt.selId = ''; }
+      else { mt.selSide = side; mt.selId = id; }
+      renderLearn();
+      return;
+    }
+    var wordId = (side === 'w') ? id : mt.selId;
+    var otherId = (side === 'w') ? mt.selId : id;
+    mt.selSide = '';
+    mt.selId = '';
+    if (wordId === otherId) {
+      mt.matched[wordId] = 1;
+      sfxPlay('hit');
+      if (countKeys(mt.matched) >= mt.ids.length) {
+        mt.done = true;
+        matchStopTimer();
+        sfxPlay('combo');
+        renderLearn();
+        matchScheduleFinish(700);
+        return;
+      }
+      renderLearn();
+      return;
+    }
+    /* 잘못 이음 — 그 영단어는 오답(Again)으로 기록한다. 판은 계속 이어 간다. */
+    var pos = mt.ids.indexOf(wordId);
+    if (!mt.failed[wordId]) {
+      mt.failed[wordId] = 1;
+      matchGradeWord((pos >= 0) ? mt.group[pos] : session.recallIndex, true);
+    }
+    sfxPlay('miss');
+    renderLearn();
+  }
+
+  function matchScheduleFinish(ms) {
+    if (mt.endTimer) clearTimeout(mt.endTimer);
+    mt.endTimer = setTimeout(function () {
+      mt.endTimer = null;
+      matchFinish();
+    }, ms);
+  }
+
+  function matchTimeoutRound() {
+    if (!session || session.phase !== 'recall' || mt.done) return;
+    mt.done = true;
+    mt.timeout = true;
+    sfxPlay('timeout');
+    if (typeof window !== 'undefined') {
+      try { window.MT_TIMEOUTS = (window.MT_TIMEOUTS || 0) + 1; } catch (e) {}
+    }
+    renderLearn();
+    matchScheduleFinish(1000);
+  }
+
+  /* 한 단어만 채점한다(세션의 현재 문제를 옮겨 applyGrade를 그대로 쓴다). 화면은 그리지 않는다. */
+  function matchGradeWord(idx, missed) {
+    if (!session) return;
+    var keepIdx = session.recallIndex;
+    session.recallIndex = idx;
+    session.checked = true;
+    session.picked = missed ? 'mt-miss' : session.recallQueue[idx];
+    session.result = missed ? 'wrong' : 'correct';
+    session.timeout = false;
+    session.ttFast = false;
+    applyGrade(missed ? 'again' : 'good', true, true);
+    session.recallIndex = keepIdx;
+    session.checked = false;
+    session.picked = null;
+    session.result = null;
+    session.saved = false;
+  }
+
+  /* 판이 끝나면 남은 단어를 채점하고 다음 문제로 넘어간다. */
+  function matchFinish() {
+    if (!session || session.phase !== 'recall') return;
+    var group = mt.group.slice();
+    var ids = mt.ids.slice();
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (mt.failed[id]) continue;                       /* 이미 오답으로 저장했다 */
+      matchGradeWord(group[i], !mt.matched[id]);
+    }
+    matchStop();
+    matchAdvance(group);
+  }
+
+  function matchResetFields() {
+    if (!session) return;
+    session.picked = null;
+    session.options = null;
+    session.enPair = '';
+    session.optStyle = '';
+    session.result = null;
+    session.checked = false;
+    session.saved = false;
+    session.timeout = false;
+    session.ttFast = false;
+    session.ttLeftMs = 0;
+  }
+
+  function matchAdvance(group) {
+    cancelAutoNext();
+    matchResetFields();
+    var last = group[group.length - 1];
+    var wasFinal = !!session.lastFinal;
+    session.lastFinal = false;
+    if (last + 1 < session.recallQueue.length) {
+      session.recallIndex = last + 1;
+    } else if (session.kind === 'new' && session.learnIndex + 1 < session.queue.length) {
+      session.phase = 'learn';
+      session.learnIndex = session.learnIndex + 1;
+      session.recallQueue = [];
+      session.recallRounds = [];
+      session.recallIndex = 0;
+      session.notice = '짝 맞추기 복습을 마쳤어요. 이어서 남은 새 단어를 볼게요.';
+    } else {
+      if (chainToNewAfterReview()) return;
+      session.phase = 'done';
+      rpgSessionBonus();
+    }
+    saveSession();
+    renderLearn();
+    if (wasFinal) toast('3회 오답이에요. 1일차 복습으로 넘겨 내일 다시 시험 쳐요.');
+  }
+
+  /* ═══════════════ 9-f. 🎮 게임 챌린지 — 3목숨 서바이벌 · 떨어지는 단어 막기 · 짝 맞추기 ═══════════════
+     배운 단어(무료 체험 60단어 / PRO 6,000단어 중 지금 쓸 수 있는 단어)에서 출제하는 아케이드.
+     학습 기록과는 분리되어 있고, 최고 점수·최고 콤보만 localStorage(rv_game_best)에 남긴다. */
+
+  var GX_KEY = 'rv_game_best';
+  var GX_KINDS = ['survival', 'defense', 'match'];
+  var GX_META = {
+    survival: { icon: '💣', name: '3목숨 서바이벌', short: '하트 3개로 틀릴 때까지 무한 출제 · 연속 정답 콤보 배수', chip: '서바이벌' },
+    defense: { icon: '🌧️', name: '떨어지는 단어 막기', short: '위에서 내려오는 영단어를 바닥선 전에 뜻으로 터뜨리기', chip: '디펜스' },
+    match: { icon: '⚡', name: '스피드 짝 맞추기', short: '4쌍을 제한 시간 안에 연결 · 판을 지울수록 시간이 늘어나요', chip: '짝 맞추기' }
+  };
+  var gx = null;
+
+  /* 하트 — 9×8 도트 하트(브랜드 하트와 같은 모양)를 SVG로 그린다. 어떤 기기에서나 같은 색으로 보인다. */
+  var GX_HEART_SVG = '<svg viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="1" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/>' +
+    '<rect x="0" y="1" width="4" height="1"/><rect x="5" y="1" width="4" height="1"/>' +
+    '<rect x="0" y="2" width="9" height="2"/><rect x="1" y="4" width="7" height="1"/>' +
+    '<rect x="2" y="5" width="5" height="1"/><rect x="3" y="6" width="3" height="1"/>' +
+    '<rect x="4" y="7" width="1" height="1"/></svg>';
+
+  function gxBest() {
+    var saved = STORE.get(GX_KEY, null);
+    var out = {};
+    for (var i = 0; i < GX_KINDS.length; i++) {
+      var k = GX_KINDS[i];
+      var r = (saved && typeof saved === 'object') ? saved[k] : null;
+      out[k] = {
+        score: (r && typeof r.score === 'number' && r.score > 0) ? Math.round(r.score) : 0,
+        combo: (r && typeof r.combo === 'number' && r.combo > 0) ? Math.round(r.combo) : 0,
+        plays: (r && typeof r.plays === 'number' && r.plays > 0) ? Math.round(r.plays) : 0
+      };
+    }
+    return out;
+  }
+
+  function gxSaveBest(kind, score, combo) {
+    var all = gxBest();
+    var cur = all[kind] || { score: 0, combo: 0, plays: 0 };
+    var s = Math.max(0, Math.round(score || 0));
+    var c = Math.max(0, Math.round(combo || 0));
+    var isNew = s > cur.score;
+    all[kind] = { score: Math.max(cur.score, s), combo: Math.max(cur.combo, c), plays: cur.plays + 1 };
+    STORE.set(GX_KEY, all);
+    return { best: all[kind].score, bestCombo: all[kind].combo, isNew: isNew };
+  }
+
+  function gxNum(n) {
+    var t = String(Math.max(0, Math.round(n || 0)));
+    if (t.length < 4) return t;
+    return numTxt(Math.round(n || 0));
+  }
+
+  /* 게임에 쓸 단어 풀 — 지금 쓸 수 있는 단어 전부(list)와 그중 이미 학습한 단어(learned).
+     문제는 학습한 단어에서 먼저 내고, 보기는 풀 전체에서 고른다. */
+  function gxWordPool() {
+    var learned = [], all = [];
+    for (var i = 0; i < WORDS.length; i++) {
+      var w = WORDS[i];
+      if (!w || !w.word || !String(w.meaning || '')) continue;
+      all.push(w);
+      var p = progress[w.id];
+      if (p && p.skipped !== true) learned.push(w);
+    }
+    return { list: all, learned: learned };
+  }
+
+  function gxTargetList(pool) {
+    if (!pool) return [];
+    return (pool.learned && pool.learned.length >= 4) ? pool.learned : pool.list;
+  }
+
+  function gxPickWord(pool, avoidId) {
+    if (!pool || !pool.length) return null;
+    for (var t = 0; t < 8; t++) {
+      var w = pool[Math.floor(Math.random() * pool.length)];
+      if (w && w.id !== avoidId) return w;
+    }
+    return pool[0];
+  }
+
+  /* 정답 1 + 뜻이 겹치지 않는 오답 3 */
+  function gxOptionsFor(w, pool) {
+    var used = {};
+    var mk = ltMeaningKey(w.meaning);
+    if (mk) used[mk] = 1;
+    var ids = [w.id];
+    var guard = 0;
+    while (ids.length < 4 && guard < 500) {
+      guard++;
+      var d = pool[Math.floor(Math.random() * pool.length)];
+      if (!d || d.id === w.id) continue;
+      var k = ltMeaningKey(d.meaning);
+      if (!k || used[k]) continue;
+      used[k] = 1;
+      ids.push(d.id);
+    }
+    if (ids.length < 4) {
+      for (var i = 0; i < WORDS.length && ids.length < 4; i++) {
+        var e = WORDS[i];
+        if (!e || e.id === w.id || !String(e.meaning || '')) continue;
+        var ek = ltMeaningKey(e.meaning);
+        if (!ek || used[ek]) continue;
+        used[ek] = 1;
+        ids.push(e.id);
+      }
+    }
+    return shuffleIds(ids);
+  }
+
+  function gxQuestion(pool, avoidId) {
+    var w = gxPickWord(gxTargetList(pool), avoidId);
+    if (!w) return null;
+    return { w: w, ids: gxOptionsFor(w, (pool && pool.list) ? pool.list : [w]) };
+  }
+
+  function gxLater(fn, ms) {
+    if (!gx) return;
+    var id = setTimeout(function () { fn(); }, ms);
+    gx.timers.push(id);
+  }
+
+  function gxClearTimers() {
+    if (!gx || !gx.timers) return;
+    for (var i = 0; i < gx.timers.length; i++) clearTimeout(gx.timers[i]);
+    gx.timers = [];
+  }
+
+  function gxPop(text, bad) {
+    try {
+      var el = document.createElement('div');
+      el.className = 'gx-pop' + (bad ? ' bad' : '');
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 820);
+    } catch (e) {}
+  }
+
+  /* ── 화면 전환 ─────────────────────────────── */
+
+  function gameViewActive() {
+    var v = document.getElementById('view-game');
+    return !!(v && v.classList && v.classList.contains('active'));
+  }
+
+  function showGameView() {
+    var views = ['home', 'learn', 'list', 'stats', 'leveltest', 'intro'];
+    for (var i = 0; i < views.length; i++) {
+      var v = document.getElementById('view-' + views[i]);
+      if (v && v.classList) v.classList.remove('active');
+    }
+    var gv = document.getElementById('view-game');
+    if (gv && gv.classList) gv.classList.add('active');
+    var nav = document.getElementById('tabbar');
+    if (nav) nav.hidden = true;
+    var main = document.getElementById('main');
+    if (main && main.style) main.style.paddingBottom = 'calc(26px + env(safe-area-inset-bottom, 0px))';
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  function hideGameView() {
+    var gv = document.getElementById('view-game');
+    if (gv && gv.classList) gv.classList.remove('active');
+    var nav = document.getElementById('tabbar');
+    if (nav) nav.hidden = false;
+    var main = document.getElementById('main');
+    if (main && main.style) main.style.paddingBottom = '';
+  }
+
+  function openGame(kind) {
+    closeSheet();
+    stopSpeech();
+    cancelAutoNext();
+    /* 학습 중이던 짝 맞추기 시계는 잠시 세워 둔다(탭으로 돌아오면 renderLearn이 다시 건다). */
+    if (session && session.phase === 'recall' && modeAt(session, session.recallIndex) === 'match') matchStopTimer();
+    ttStop();
+    gxStop();
+    showGameView();
+    if (!kind) { renderGameHub(); return; }
+    startGame(kind);
+  }
+
+  function startGame(kind) {
+    gxStop();
+    if (kind === 'survival') { gxStartSurvival(); return; }
+    if (kind === 'defense') { gxStartDefense(); return; }
+    if (kind === 'match') { gxStartMatch(); return; }
+    renderGameHub();
+  }
+
+  function exitGame() {
+    gxStop();
+    hideGameView();
+    setTab('home');
+  }
+  function closeGameView() {
+    gxStop();
+    hideGameView();
+  }
+
+  function gxStop() {
+    if (gx) {
+      gx.running = false;
+      gxClearTimers();
+      if (gx.raf) { try { window.cancelAnimationFrame(gx.raf); } catch (e) {} gx.raf = null; }
+      if (gx.timer) { clearInterval(gx.timer); gx.timer = null; }
+    }
+    gx = null;
+  }
+
+  function renderGame() {
+    var gv = document.getElementById('view-game');
+    if (!gv) return;
+    gv.innerHTML = gxScreenHTML();
+  }
+
+  function renderGameHub() {
+    var gv = document.getElementById('view-game');
+    if (!gv) return;
+    gx = null;
+    gv.innerHTML = gxHubHTML();
+  }
+
+  function gxScreenHTML() {
+    if (!gx) return '';
+    if (gx.over) return gxOverHTML();
+    if (gx.kind === 'survival') return gxSurvivalHTML();
+    if (gx.kind === 'defense') return gxDefenseHTML();
+    if (gx.kind === 'match') return gxMatchHTML();
+    return '';
+  }
+
+  function gxHeartsHTML(on, max, hitAll) {
+    var out = '<span class="gx-hearts" id="gx-hearts" aria-label="남은 하트 ' + on + ' / ' + max + '">';
+    for (var i = 0; i < max; i++) {
+      out += '<i class="' + (i < on ? 'on' : '') + (hitAll ? ' hit' : '') + '" aria-hidden="true">' + GX_HEART_SVG + '</i>';
+    }
+    return out + '</span>';
+  }
+
+  function gxHubHTML() {
+    var best = gxBest();
+    var pool = gxWordPool();
+    var html = '<div class="gx-scr">';
+    html += '<div class="gx-bar"><button class="gx-exit" data-action="game-exit">‹ 홈으로</button>' +
+      '<span class="gx-name">🎮 게임 챌린지</span></div>';
+    html += '<div class="gx-hub-head"><h1>배운 단어로 한 판</h1>' +
+      '<p>지금 쓸 수 있는 단어 <b>' + gxNum(pool.list.length) + '개</b>에서 출제해요.<br>' +
+      '학습 기록은 그대로 두고, 최고 점수만 이 기기에 저장됩니다.</p></div>';
+    for (var i = 0; i < GX_KINDS.length; i++) {
+      var k = GX_KINDS[i];
+      var m = GX_META[k];
+      var b = best[k];
+      html += '<button class="gx-hub-item" data-action="gx-start" data-game="' + k + '">' +
+        '<span class="gx-hub-top"><span class="gx-hub-icon" aria-hidden="true">' + m.icon + '</span>' +
+        '<span class="gx-hub-name">' + m.name + '</span>' +
+        '<span class="gx-hub-best">최고 ' + (b.score ? gxNum(b.score) : '—') + '</span></span>' +
+        '<span class="gx-hub-sub">' + m.short + (b.combo ? ' · 최고 콤보 ×' + b.combo : '') + '</span></button>';
+    }
+    html += '<p class="gx-hub-note">점수는 정답 콤보로 올라가요. 하트를 다 잃거나 시간이 끝나면 한 판이 끝납니다.</p>';
+    html += '</div>';
+    return html;
+  }
+
+  function gxHubCardHTML() {
+    var best = gxBest();
+    var pool = gxWordPool();
+    var html = '<section class="gx-card" aria-label="게임 챌린지">' +
+      '<div class="gx-card-top"><span class="gx-card-kicker">🎮 GAME CHALLENGE</span>' +
+      '<span class="gx-card-badge">TEST MODE</span></div>' +
+      '<p class="gx-card-title">배운 단어로 3가지 아케이드</p>' +
+      '<p class="gx-card-sub">지금 쓸 수 있는 ' + gxNum(pool.list.length) + '개 단어에서 출제 · 학습 기록은 그대로</p>' +
+      '<div class="gx-row">';
+    for (var i = 0; i < GX_KINDS.length; i++) {
+      var k = GX_KINDS[i];
+      var m = GX_META[k];
+      html += '<button class="gx-chip" data-action="open-game" data-game="' + k + '" aria-label="' + m.name + ' 시작">' +
+        '<i aria-hidden="true">' + m.icon + '</i><b>' + m.chip + '</b>' +
+        '<em>' + (best[k].score ? '최고 ' + gxNum(best[k].score) : '도전!') + '</em></button>';
+    }
+    html += '</div></section>';
+    return html;
+  }
+
+  function gxGameBarHTML(name) {
+    return '<div class="gx-bar">' +
+      '<button class="gx-exit" data-action="game-hub">‹ 게임 목록</button>' +
+      '<span class="gx-name">' + name + '</span>' +
+      '<button class="gx-exit" data-action="game-exit">홈으로</button>' +
+      '</div>';
+  }
+
+  /* ── 💣 3목숨 서바이벌 ─────────────────────── */
+
+  function gxStartSurvival() {
+    var pool = gxWordPool();
+    if (pool.list.length < 4) { toast('게임에 쓸 단어가 아직 모자라요.'); renderGameHub(); return; }
+    gx = {
+      kind: 'survival', pool: pool, hp: 3, hpMax: 3, score: 0, combo: 0, peak: 0,
+      best: gxBest().survival.score, q: null, lock: false, over: false, running: true,
+      timers: [], lastId: '', got: 0, miss: 0
+    };
+    gxNextSurvival();
+  }
+
+  function gxNextSurvival() {
+    if (!gx || gx.kind !== 'survival' || gx.over) return;
+    gx.q = gxQuestion(gx.pool, gx.lastId);
+    if (!gx.q) { gxOver(); return; }
+    gx.lastId = gx.q.w.id;
+    gx.lock = false;
+    renderGame();
+  }
+
+  function gxSurvivalHTML() {
+    var g = gx;
+    var w = g.q ? g.q.w : null;
+    if (!w) return '';
+    var html = '<div class="gx-scr">';
+    html += gxGameBarHTML('💣 3목숨 서바이벌');
+    html += '<div class="gx-hud">' +
+      '<div><b id="gx-score">' + gxNum(g.score) + '</b><span>SCORE</span></div>' +
+      '<div><b id="gx-combo">×' + gxComboMult(g.combo) + '</b><span>COMBO ' + g.combo + '</span></div>' +
+      '<div><b id="gx-best">' + gxNum(g.best) + '</b><span>BEST</span></div>' +
+      '</div>';
+    html += '<div class="gx-arena">' +
+      '<span class="gx-kicker">이 단어의 뜻은?</span>' +
+      '<p class="gx-word" id="gx-word">' + esc(w.word) + '</p>' +
+      (w.phonetic ? '<span class="gx-phon">/' + esc(w.phonetic) + '/</span>' : '') +
+      '</div>';
+    html += '<div class="gx-opts" id="gx-opts">';
+    for (var i = 0; i < g.q.ids.length; i++) {
+      var ow = WORD_MAP[g.q.ids[i]];
+      html += '<button class="gx-opt" data-action="gx-opt" data-opt="' + i + '">' +
+        '<i aria-hidden="true">' + String.fromCharCode(65 + i) + '</i><span>' + esc(ow ? ow.meaning : '') + '</span></button>';
+    }
+    html += '</div>';
+    html += '<p class="gx-tip">연속 정답이면 콤보 배수(×2 · ×3 · ×4)로 점수가 커져요 · 하트 3개를 다 잃으면 끝</p>';
+    html += '<div style="margin-top:10px">' + gxHeartsHTML(g.hp, g.hpMax, false) + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  function gxComboMult(combo) {
+    if (combo >= 10) return 4;
+    if (combo >= 6) return 3;
+    if (combo >= 3) return 2;
+    return 1;
+  }
+
+  function gxPaintHud() {
+    if (!gx) return;
+    var s = document.getElementById('gx-score');
+    if (s) s.textContent = gxNum(gx.score);
+    var c = document.getElementById('gx-combo');
+    if (c) {
+      c.textContent = '×' + gxComboMult(gx.combo);
+      var lab = c.parentNode ? c.parentNode.querySelector('span') : null;
+      if (lab) lab.textContent = 'COMBO ' + gx.combo;
+    }
+    var h = document.getElementById('gx-hearts');
+    if (h) h.outerHTML = gxHeartsHTML(gx.hp, gx.hpMax, false);
+  }
+
+  function gxAnswerSurvival(opt) {
+    var g = gx;
+    if (!g || g.kind !== 'survival' || g.over || g.lock || !g.q) return;
+    var picked = g.q.ids[opt];
+    if (!picked) return;
+    g.lock = true;
+    var right = (picked === g.q.w.id);
+    var nodes = document.querySelectorAll('#gx-opts .gx-opt');
+    for (var i = 0; i < nodes.length && i < g.q.ids.length; i++) {
+      if (g.q.ids[i] === g.q.w.id) nodes[i].className = 'gx-opt is-correct';
+      else if (g.q.ids[i] === picked) nodes[i].className = 'gx-opt is-wrong';
+      else nodes[i].className = 'gx-opt is-dim';
+    }
+    if (right) {
+      g.combo += 1;
+      if (g.combo > g.peak) g.peak = g.combo;
+      var mult = gxComboMult(g.combo);
+      var gain = 10 * mult;
+      g.score += gain;
+      g.got += 1;
+      gxPaintHud();
+      gxPop('+' + gain + (mult > 1 ? ' ×' + mult : ''), false);
+      sfxPlay('hit');
+      if (g.combo === 3 || g.combo === 6 || g.combo === 10) sfxPlay('combo');
+      gxLater(gxNextSurvival, 420);
+      return;
+    }
+    g.hp -= 1;
+    g.combo = 0;
+    g.miss += 1;
+    gxPaintHud();
+    sfxPlay('miss');
+    gxPop('MISS', true);
+    if (g.hp <= 0) gxLater(gxOver, 900);
+    else gxLater(gxNextSurvival, 880);
+  }
+
+  /* ── 🌧️ 떨어지는 단어 막기 ─────────────────── */
+
+  function gxStartDefense() {
+    var pool = gxWordPool();
+    if (pool.list.length < 4) { toast('게임에 쓸 단어가 아직 모자라요.'); renderGameHub(); return; }
+    gx = {
+      kind: 'defense', pool: pool, hp: 3, hpMax: 3, score: 0, combo: 0, peak: 0,
+      best: gxBest().defense.score, hits: 0, wave: 1, q: null, card: null,
+      raf: null, timers: [], last: 0, running: true, paused: false, over: false,
+      fieldH: 0, cardH: 0, lock: false, lastId: '', got: 0, miss: 0, autoPaused: false
+    };
+    gxNextDefense();
+  }
+
+  function gxNextDefense() {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over) return;
+    g.q = gxQuestion(g.pool, g.lastId);
+    if (!g.q) { gxOver(); return; }
+    g.lastId = g.q.w.id;
+    g.lock = false;
+    var dur = 5400 - Math.min(3200, g.hits * 130 + (g.wave - 1) * 280);
+    if (dur < 2000) dur = 2000;
+    g.card = { y: 0, dur: dur };
+    renderGame();
+    gxDefMeasure();
+    if (!g.paused) gxDefLoopStart();
+  }
+
+  function gxDefMeasure() {
+    if (!gx || gx.kind !== 'defense') return;
+    var f = document.getElementById('df-field');
+    var c = document.getElementById('df-card');
+    if (f) gx.fieldH = f.clientHeight || 0;
+    if (c) gx.cardH = c.offsetHeight || 0;
+  }
+
+  function gxDefLoopStart() {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over) return;
+    gxDefLoopStop();
+    g.last = 0;
+    g.raf = window.requestAnimationFrame(gxDefFrame);
+  }
+
+  function gxDefLoopStop() {
+    if (gx && gx.raf) {
+      try { window.cancelAnimationFrame(gx.raf); } catch (e) {}
+      gx.raf = null;
+    }
+  }
+
+  function gxDefFrame(ts) {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over || g.paused) { gxDefLoopStop(); return; }
+    var el = document.getElementById('df-card');
+    if (!el || !g.card) { gxDefLoopStop(); return; }
+    if (!g.last) g.last = ts;
+    var dt = ts - g.last;
+    g.last = ts;
+    if (dt < 0) dt = 0;
+    if (dt > 240) dt = 240;              /* 화면이 잠깐 멈췄다 돌아와도 카드가 순간이동하지 않게 */
+    if (!g.fieldH) gxDefMeasure();
+    var room = g.fieldH - g.cardH - 26;
+    if (room < 30) room = 30;
+    g.card.y += room * dt / g.card.dur;
+    if (g.card.y >= room) {
+      g.card.y = room;
+      el.style.transform = 'translateY(' + room.toFixed(1) + 'px)';
+      gxDefLeak();
+      return;
+    }
+    el.style.transform = 'translateY(' + g.card.y.toFixed(1) + 'px)';
+    g.raf = window.requestAnimationFrame(gxDefFrame);
+  }
+
+  function gxDefenseHTML() {
+    var g = gx;
+    var w = g.q ? g.q.w : null;
+    if (!w) return '';
+    var html = '<div class="gx-scr">';
+    html += gxGameBarHTML('🌧️ 떨어지는 단어 막기');
+    html += '<div class="gx-hud">' +
+      '<div><b id="gx-score">' + gxNum(g.score) + '</b><span>SCORE</span></div>' +
+      '<div><b id="gx-combo">×' + gxComboMult(g.combo) + '</b><span>COMBO ' + g.combo + '</span></div>' +
+      '<div><b id="gx-wave">W' + g.wave + '</b><span>WAVE</span></div>' +
+      '</div>';
+    html += '<div class="df-field" id="df-field">' +
+      '<div class="df-floor"></div><div class="df-line"></div>' +
+      '<div class="df-card" id="df-card"><b>' + esc(w.word) + '</b>' +
+      (w.phonetic ? '<i>/' + esc(w.phonetic) + '/</i>' : '') + '</div>' +
+      '<div class="df-pause" id="df-pause" hidden><b>일시정지</b><span>계속하려면 아래 버튼을 눌러 주세요</span></div>' +
+      '</div>';
+    html += '<div class="df-opts" id="df-opts">';
+    for (var i = 0; i < g.q.ids.length; i++) {
+      var ow = WORD_MAP[g.q.ids[i]];
+      html += '<button class="gx-opt" data-action="gx-opt" data-opt="' + i + '">' +
+        '<i aria-hidden="true">' + String.fromCharCode(65 + i) + '</i><span>' + esc(ow ? ow.meaning : '') + '</span></button>';
+    }
+    html += '</div>';
+    html += '<div style="display:flex;align-items:center;gap:8px;margin-top:10px">' +
+      gxHeartsHTML(g.hp, g.hpMax, false) +
+      '<button class="gx-exit" style="margin-left:auto" data-action="' + (g.paused ? 'gx-resume' : 'gx-pause') + '">' +
+      (g.paused ? '▶ 계속' : '⏸ 일시정지') + '</button></div>';
+    html += '<p class="gx-tip">바닥선에 닿기 전에 알맞은 뜻을 누르세요 · 맞힐수록 카드가 빨라져요</p>';
+    html += '</div>';
+    return html;
+  }
+
+  function gxPauseDefense(pause, auto) {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over) return;
+    g.paused = !!pause;
+    if (auto) g.autoPaused = !!pause;
+    if (g.paused) {
+      gxDefLoopStop();
+    } else {
+      g.autoPaused = false;
+      if (!g.card) gxNextDefense();
+      else gxDefLoopStart();
+    }
+    var ov = document.getElementById('df-pause');
+    if (ov) ov.hidden = !g.paused;
+    var btn = document.querySelector('[data-action="gx-pause"],[data-action="gx-resume"]');
+    if (btn) {
+      btn.setAttribute('data-action', g.paused ? 'gx-resume' : 'gx-pause');
+      btn.textContent = g.paused ? '▶ 계속' : '⏸ 일시정지';
+    }
+  }
+
+  function gxAnswerDefense(opt) {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over || g.paused || g.lock || !g.q) return;
+    var picked = g.q.ids[opt];
+    if (!picked) return;
+    var nodes = document.querySelectorAll('#df-opts .gx-opt');
+    var right = (picked === g.q.w.id);
+    if (!right) {
+      g.combo = 0;
+      g.lock = true;
+      if (nodes[opt]) nodes[opt].className = 'gx-opt is-wrong';
+      sfxPlay('miss');
+      gxPaintHud();
+      gxLater(function () { if (gx && gx.kind === 'defense') gx.lock = false; }, 260);
+      return;
+    }
+    g.lock = true;
+    gxDefLoopStop();
+    if (nodes[opt]) nodes[opt].className = 'gx-opt is-correct';
+    for (var i = 0; i < nodes.length; i++) if (i !== opt) nodes[i].className = 'gx-opt is-dim';
+    var card = document.getElementById('df-card');
+    if (card) card.className = 'df-card is-pop';
+    g.combo += 1;
+    if (g.combo > g.peak) g.peak = g.combo;
+    var mult = gxComboMult(g.combo);
+    var gain = 10 * mult;
+    g.score += gain;
+    g.hits += 1;
+    g.got += 1;
+    var wave = 1 + Math.floor(g.hits / 5);
+    if (wave > g.wave) { g.wave = wave; }
+    gxPaintHud();
+    gxPop('+' + gain + (mult > 1 ? ' ×' + mult : ''), false);
+    sfxPlay('hit');
+    if (g.combo === 3 || g.combo === 6 || g.combo === 10) sfxPlay('combo');
+    gxLater(gxNextDefense, 300);
+  }
+
+  function gxDefLeak() {
+    var g = gx;
+    if (!g || g.kind !== 'defense' || g.over) return;
+    gxDefLoopStop();
+    g.hp -= 1;
+    g.combo = 0;
+    g.miss += 1;
+    g.lock = true;
+    var card = document.getElementById('df-card');
+    if (card) card.className = 'df-card is-leak';
+    sfxPlay('miss');
+    gxPop('BREAK', true);
+    gxPaintHud();
+    if (g.hp <= 0) gxLater(gxOver, 800);
+    else gxLater(gxNextDefense, 820);
+  }
+
+  /* ── ⚡ 스피드 짝 맞추기 (게임 챌린지) ──────── */
+
+  function gxStartMatch() {
+    var pool = gxWordPool();
+    if (pool.list.length < 8) { toast('짝 맞추기에는 단어가 조금 더 필요해요.'); renderGameHub(); return; }
+    gx = {
+      kind: 'match', pool: pool, score: 0, combo: 0, peak: 0, boards: 0,
+      best: gxBest().match.score, ids: [], wOrder: [], mOrder: [], matched: {},
+      selSide: '', selId: '', total: 30000, left: 30000, timer: null, last: 0,
+      running: true, over: false, timers: [], got: 0, miss: 0, lastId: ''
+    };
+    gxMatchNewBoard();
+  }
+
+  function gxMatchNewBoard() {
+    var g = gx;
+    if (!g || g.kind !== 'match') return;
+    var picked = [];
+    var guard = 0;
+    while (picked.length < 4 && guard < 200) {
+      guard++;
+      var w = gxPickWord(gxTargetList(g.pool), picked.length ? picked[picked.length - 1].id : g.lastId);
+      if (!w) break;
+      var dup = false;
+      for (var i = 0; i < picked.length; i++) if (picked[i].id === w.id) dup = true;
+      if (dup) continue;
+      picked.push(w);
+    }
+    if (picked.length < 2) { gxOver(); return; }
+    g.ids = [];
+    for (var j = 0; j < picked.length; j++) g.ids.push(picked[j].id);
+    g.lastId = picked[picked.length - 1].id;
+    g.wOrder = shuffleIds(g.ids.slice());
+    g.mOrder = shuffleIds(g.ids.slice());
+    g.matched = {};
+    g.selSide = '';
+    g.selId = '';
+    renderGame();
+    gxMatchClockStart();
+  }
+
+  function gxMatchClockStart() {
+    var g = gx;
+    if (!g || g.kind !== 'match') return;
+    if (g.timer) { clearInterval(g.timer); g.timer = null; }
+    g.last = ttNow();
+    g.timer = setInterval(gxMatchTick, 100);
+  }
+
+  function gxMatchTick() {
+    var g = gx;
+    if (!g || g.kind !== 'match' || g.over) {
+      if (g && g.timer) { clearInterval(g.timer); g.timer = null; }
+      return;
+    }
+    if (typeof document !== 'undefined' && document.hidden) { g.last = ttNow(); return; }
+    if (sheetMode) { g.last = ttNow(); return; }
+    var now = ttNow(), dt = now - g.last;
+    g.last = now;
+    if (!(dt > 0)) return;
+    g.left -= dt;
+    if (g.left <= 0) {
+      g.left = 0;
+      gxMatchPaint();
+      clearInterval(g.timer);
+      g.timer = null;
+      gxOver();
+      return;
+    }
+    gxMatchPaint();
+  }
+
+  function gxMatchPaint() {
+    var g = gx;
+    if (!g) return;
+    var pct = g.total ? Math.max(0, Math.min(100, g.left / g.total * 100)) : 0;
+    var fill = document.getElementById('gm-fill');
+    if (fill) fill.style.width = pct.toFixed(2) + '%';
+    var sec = document.getElementById('gm-sec');
+    if (sec) sec.textContent = String(Math.max(0, Math.ceil(g.left / 1000)));
+  }
+
+  function gxMatchHTML() {
+    var g = gx;
+    var html = '<div class="gx-scr">';
+    html += gxGameBarHTML('⚡ 스피드 짝 맞추기');
+    html += '<div class="gx-hud">' +
+      '<div><b id="gx-score">' + gxNum(g.score) + '</b><span>SCORE</span></div>' +
+      '<div><b>' + (g.boards + 1) + '</b><span>ROUND</span></div>' +
+      '<div><b id="gx-best">' + gxNum(g.best) + '</b><span>BEST</span></div>' +
+      '</div>';
+    html += '<div class="mt-top" style="margin-top:11px"><span class="mt-kicker">⚡ SPEED MATCH</span>' +
+      '<span class="mt-badge">' + g.ids.length + '쌍</span>' +
+      '<span class="mt-clock" id="gm-clock" style="margin-left:auto;display:inline-flex"><b id="gm-sec">' + Math.ceil(Math.max(0, g.left) / 1000) + '</b>s</span></div>' +
+      '<div class="mt-track" style="margin:8px 0 10px"><i id="gm-fill" style="width:' + (g.total ? Math.max(0, Math.min(100, g.left / g.total * 100)).toFixed(2) : 100) + '%"></i></div>';
+    html += '<div class="mt-board"><div class="mt-col">';
+    for (var i = 0; i < g.wOrder.length; i++) {
+      var ww = WORD_MAP[g.wOrder[i]];
+      if (ww) html += gxTileHTML('w', ww.id, ww.word);
+    }
+    html += '</div><div class="mt-col">';
+    for (var j = 0; j < g.mOrder.length; j++) {
+      var mw = WORD_MAP[g.mOrder[j]];
+      if (mw) html += gxTileHTML('m', mw.id, mw.meaning);
+    }
+    html += '</div></div>';
+    html += '<p class="gx-tip">짝을 맞히면 +100 · 판을 다 지우면 보너스와 함께 새 판 · 잘못 이으면 2초 감점</p>';
+    html += '</div>';
+    return html;
+  }
+
+  function gxTileHTML(side, id, text) {
+    var g = gx;
+    var cls = 'mt-tile mt-' + side;
+    var done = !!(g && g.matched[id]);
+    if (done) cls += ' is-done';
+    if (g && g.selSide === side && g.selId === id) cls += ' is-sel';
+    return '<button class="' + cls + '" data-action="gm-pick" data-side="' + side + '" data-id="' + esc(id) + '"' +
+      (done ? ' disabled' : '') + '>' + (done ? '<span class="mt-mark" aria-hidden="true">✓</span>' : '') +
+      '<span>' + esc(text) + '</span></button>';
+  }
+
+  function gxMatchPick(side, id) {
+    var g = gx;
+    if (!g || g.kind !== 'match' || g.over || !WORD_MAP[id] || g.matched[id]) return;
+    if (!g.selSide) { g.selSide = side; g.selId = id; sfxPlay('tick'); renderGame(); return; }
+    if (g.selSide === side) {
+      if (g.selId === id) { g.selSide = ''; g.selId = ''; }
+      else { g.selSide = side; g.selId = id; }
+      renderGame();
+      return;
+    }
+    var wordId = (side === 'w') ? id : g.selId;
+    var otherId = (side === 'w') ? g.selId : id;
+    g.selSide = '';
+    g.selId = '';
+    if (wordId === otherId) {
+      g.matched[wordId] = 1;
+      g.combo += 1;
+      if (g.combo > g.peak) g.peak = g.combo;
+      g.score += 100 + (gxComboMult(g.combo) - 1) * 20;
+      g.got += 1;
+      sfxPlay('hit');
+      if (countKeys(g.matched) >= g.ids.length) {
+        g.boards += 1;
+        g.score += 300;
+        g.left = Math.min(45000, g.left + 6000);
+        gxPop('ROUND CLEAR +300', false);
+        sfxPlay('combo');
+        gxLater(gxMatchNewBoard, 420);
+        renderGame();
+        return;
+      }
+      renderGame();
+      return;
+    }
+    g.combo = 0;
+    g.left = Math.max(0, g.left - 2000);
+    g.miss += 1;
+    sfxPlay('miss');
+    gxPop('-2s', true);
+    renderGame();
+  }
+
+  /* ── 게임 끝 · 결과 ─────────────────────────── */
+
+  function gxOver() {
+    var g = gx;
+    if (!g || g.over) return;
+    g.over = true;
+    g.running = false;
+    if (g.raf) { try { window.cancelAnimationFrame(g.raf); } catch (e) {} g.raf = null; }
+    if (g.timer) { clearInterval(g.timer); g.timer = null; }
+    var rec = gxSaveBest(g.kind, g.score, g.peak);
+    g.rec = rec;
+    sfxPlay('levelup');
+    renderGame();
+  }
+
+  function gxOverHTML() {
+    var g = gx;
+    var m = GX_META[g.kind] || { name: '게임', icon: '🎮' };
+    var rec = g.rec || { best: g.best || 0, bestCombo: 0, isNew: false };
+    var html = '<div class="gx-scr">';
+    html += gxGameBarHTML(m.icon + ' ' + m.name);
+    html += '<div class="gx-over">' +
+      '<span class="ov-kicker">GAME OVER</span>' +
+      '<p class="ov-title">' + (g.kind === 'match' ? '시간이 다 됐어요!' : '하트를 다 잃었어요') + '</p>' +
+      '<div class="ov-score">' + gxNum(g.score) + '</div><span class="ov-unit">POINT</span>' +
+      (rec.isNew ? '<br><span class="ov-new">🏆 최고 점수 갱신!</span>' : '') +
+      '<div class="ov-grid">' +
+        '<div><b>' + gxNum(rec.best) + '</b><span>최고 점수</span></div>' +
+        '<div><b>×' + (g.peak || 0) + '</b><span>최고 콤보</span></div>' +
+        '<div><b>' + gxNum(g.got || 0) + '</b><span>정답</span></div>' +
+      '</div>' +
+      '<div class="stack">' +
+        '<button class="btn primary" data-action="gx-again">한 판 더</button>' +
+        '<button class="btn ghost" data-action="game-hub">다른 게임 고르기</button>' +
+        '<button class="btn ghost" data-action="game-exit">홈으로</button>' +
+      '</div>' +
+      '</div></div>';
+    return html;
+  }
+
+  /* ── 게임 화면 공통 액션 ──────────────────── */
+
+  function gameAction(name, el) {
+    if (name === 'open-game') { openGame(el.getAttribute('data-game') || ''); return true; }
+    if (name === 'game-exit') { exitGame(); return true; }
+    if (name === 'game-hub') { gxStop(); renderGameHub(); return true; }
+    if (name === 'gx-start') { startGame(el.getAttribute('data-game') || ''); return true; }
+    if (name === 'gx-again') { if (gx) startGame(gx.kind); return true; }
+    if (name === 'gx-opt') { gxAnswer(Number(el.getAttribute('data-opt'))); return true; }
+    if (name === 'gx-pause') { gxPauseDefense(true, false); return true; }
+    if (name === 'gx-resume') { gxPauseDefense(false, false); return true; }
+    if (name === 'gm-pick') { gxMatchPick(el.getAttribute('data-side'), el.getAttribute('data-id')); return true; }
+    if (name === 'mt-pick') { matchPick(el.getAttribute('data-side'), el.getAttribute('data-id')); return true; }
+    return false;
+  }
+
+  function gxAnswer(opt) {
+    if (!gx) return;
+    if (gx.kind === 'survival') gxAnswerSurvival(opt);
+    else if (gx.kind === 'defense') gxAnswerDefense(opt);
+  }
+
+  /* 화면이 다시 보이면 떨어지는 카드도 다시 흐른다(자동 일시정지였으면 계속). */
+  try {
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (!gx || gx.kind !== 'defense' || gx.over) return;
+        if (document.hidden) {
+          if (gx.running && !gx.paused) gxPauseDefense(true, true);
+        } else if (gx.autoPaused) {
+          gxPauseDefense(false, false);
+        }
+      });
+    }
+  } catch (e_gxvis) {}
+
+  /* 검증·디버깅용 읽기 전용 창구 (효과음 기록 window.RV_SFX_LOG와 같은 결) */
+  try {
+    if (typeof window !== 'undefined') {
+      window.RV_GAME = {
+        state: function () {
+          if (!gx) return null;
+          return {
+            kind: gx.kind, hp: gx.hp, hpMax: gx.hpMax, score: gx.score, combo: gx.combo,
+            peak: gx.peak, over: !!gx.over, paused: !!gx.paused, raf: !!gx.raf,
+            timer: !!gx.timer, card: gx.card ? { y: Math.round(gx.card.y), dur: gx.card.dur } : null,
+            q: gx.q ? gx.q.w.id : '', got: gx.got, boards: gx.boards || 0, hits: gx.hits || 0,
+            wave: gx.wave || 0, left: gx.left || 0,
+            /* 보기 중 정답 위치 — 화면 검수·자동 검증에서 정답을 골라 쓰는 데만 쓴다. */
+            right: (gx.q && gx.q.ids) ? gx.q.ids.indexOf(gx.q.w.id) : -1
+          };
+        },
+        best: gxBest,
+        pool: function () { return gxWordPool().list.length; }
+      };
+    }
+  } catch (e_rvgame) {}
 
 
   /* ═══════════════ 9-b. PRO 이용권 화면 ═══════════════ */
@@ -7074,10 +8266,12 @@
 
   function setTab(name) {
     activeTab = name;
+    /* 게임 화면을 띄운 채 다른 탭으로 가면 게임 루프·타이머를 정리한다. */
+    if (name !== 'game' && gameViewActive()) closeGameView();
     /* 다른 탭으로 옮기면 대기 중인 자동 전환 타이머와 오답 연속 듣기를 정리한다. */
     if (name !== 'learn') { cancelAutoNext(); stopWrongPlay(); stopSpeech(); }
     renderTab(name);
-    var views = ['home', 'learn', 'list', 'stats'];
+    var views = ['home', 'learn', 'list', 'stats', 'game'];
     for (var i = 0; i < views.length; i++) {
       var v = document.getElementById('view-' + views[i]);
       if (!v) continue;
@@ -7124,6 +8318,8 @@
   }
 
   function handleAction(name, el) {
+    /* 🎮 게임 챌린지 화면의 액션은 따로 처리한다. */
+    if (gameAction(name, el)) return;
     if (name === 'lt-start') { ltStart(); return; }
     if (name === 'lt-pick') { ltPick(Number(el.getAttribute('data-opt'))); return; }
     if (name === 'lt-skip-wait') { ltSkipWait(); return; }
