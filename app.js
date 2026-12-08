@@ -6234,7 +6234,10 @@
     if (key === 'skipped') {
       html += '<button class="btn primary" data-action="restore-word" data-word="' + w.id + '">다시 학습하기</button>';
     } else {
-      html += '<button class="btn primary" data-action="test-word" data-word="' + w.id + '">이 단어 빈칸 테스트</button>';
+      /* 이 단어가 지금 어떤 유형으로 나오는지에 맞춰 버튼 이름을 고른다. */
+      var testLabel = !exampleHasWord(w) ? '이 단어 뜻 맞추기 테스트'
+        : (isFirstReviewStep(progress[w.id]) ? '이 단어 뜻 → 영어 테스트' : '이 단어 빈칸 테스트');
+      html += '<button class="btn primary" data-action="test-word" data-word="' + w.id + '">' + testLabel + '</button>';
     }
     if (w.custom) {
       html += '<button class="btn ghost" data-action="ask-delete-word" data-word="' + w.id + '" style="margin-top:8px;">이 단어 삭제</button>';
