@@ -2040,6 +2040,7 @@
   }
 
   function stopSpeech() {
+    stopPlaySeq();                    /* 진행 중이던 「발음 3회 · 예문 2회」 반복과 타이머를 함께 끊는다 */
     speechEndHook = null;
     clearSpeechUi();
     stopReadTrack();
@@ -2301,6 +2302,182 @@
     }, 900);
   }
 
+  /* ═══════════════ 2-c-3. 1일차 따라 말하기 — 발음 3회 · 예문 2회 ═══════════════
+     새 단어 카드가 열리거나 다음 단어로 넘어가면 단어 발음을 세 번(짧은 간격) 들려주고,
+     이어서 예문을 두 번 읽어 준다. 예문은 기존 실시간 밑줄 따라 읽기(rd-learn)와 함께 읽는다.
+     - 단계·타이머를 token 하나로 묶어, 카드 이동·수동 발음·화면 이탈에서 통째로 취소한다.
+     - 브라우저·WebView 가 첫 발화를 막으면 조용히 접고, 카드의 「소리내어 따라해보세요」
+       줄을 탭하면 그때 바로 다시 읽는다. */
+
+  var LEARN_SEQ_WORD = 3;          /* 단어 발음 반복 횟수 */
+  var LEARN_SEQ_EX = 2;            /* 예문 반복 횟수 */
+  var LEARN_SEQ_GAP_WORD = 480;    /* 같은 단어를 다시 읽기까지 */
+  var LEARN_SEQ_GAP_EX = 620;      /* 같은 예문을 다시 읽기까지 */
+  var LEARN_SEQ_GAP_SWITCH = 700;  /* 단어 → 예문으로 넘어가기까지 */
+
+  var playSeq = { token: 0, timer: null, steps: [], idx: 0, active: false, u: null };
+
+  function learnSeqHasExample(w) {
+    return !!String((w && w.example) || '').trim();
+  }
+
+  /* 배지 기본 문구: 이 카드가 몇 번 읽어 주는지 */
+  function learnSeqIdleText(w) {
+    return '발음 ' + LEARN_SEQ_WORD + (learnSeqHasExample(w) ? ' · 예문 ' + LEARN_SEQ_EX : '');
+  }
+
+  function setSeqBadge(text) {
+    var el = null;
+    try { el = document.getElementById('seq-badge'); } catch (e0) { el = null; }
+    if (!el) return;
+    var t = text || '';
+    try { el.textContent = t; } catch (e1) {}
+    try { if (el.classList) { if (t) el.classList.add('on'); else el.classList.remove('on'); } } catch (e2) {}
+    try { el.hidden = !t; } catch (e3) {}
+  }
+
+  /* 진행 표시를 이 카드의 기본 문구로 되돌린다(학습 화면이 아니면 숨긴다). */
+  function resetSeqBadge() {
+    var w = (session && session.phase === 'learn') ? currentSessionWord() : null;
+    setSeqBadge(w ? learnSeqIdleText(w) : '');
+  }
+
+  /* 반복 시퀀스를 통째로 취소한다. stopSpeech() 가 먼저 부르므로 수동 발음·화면 이탈도 함께 막힌다. */
+  function stopPlaySeq() {
+    playSeq.token++;
+    if (playSeq.timer) { clearTimeout(playSeq.timer); playSeq.timer = null; }
+    playSeq.steps = [];
+    playSeq.idx = 0;
+    playSeq.active = false;
+    playSeq.u = null;
+    resetSeqBadge();
+  }
+
+  /* 시작 버튼을 누른 그 탭에서 음성 엔진을 미리 깨워 둔다.
+     일부 안드로이드 WebView 는 사용자 제스처 전의 speak() 를 막고, 목소리 목록이 늦게
+     도착하면 첫 발화가 무시되기도 해서 getVoices() 로 미리 불러온다. */
+  function speechWarmUp() {
+    if (!speechSupported()) return;
+    try { if (window.speechSynthesis.getVoices) window.speechSynthesis.getVoices(); } catch (e) {}
+    try { if (window.speechSynthesis.paused && window.speechSynthesis.resume) window.speechSynthesis.resume(); } catch (e2) {}
+  }
+
+  function learnSeqSteps(w) {
+    var steps = [];
+    var word = String((w && w.word) || '').trim();
+    if (!word) return steps;
+    var i;
+    for (i = 0; i < LEARN_SEQ_WORD; i++) {
+      steps.push({ kind: 'word', text: word, no: i + 1, total: LEARN_SEQ_WORD });
+    }
+    var ex = String((w && w.example) || '').trim();
+    if (ex) {
+      for (i = 0; i < LEARN_SEQ_EX; i++) {
+        steps.push({ kind: 'ex', text: ex, no: i + 1, total: LEARN_SEQ_EX, track: 'rd-learn' });
+      }
+    }
+    return steps;
+  }
+
+  /* force=true 면 자동재생 설정이 꺼져 있어도 한 번 읽는다(따라하기 줄을 탭했을 때). */
+  function startLearnSequence(w, force) {
+    if (!w) return false;
+    if (!settings.autoSpeak && !force) return false;
+    if (!speechSupported()) {
+      if (force) toast('이 기기에서는 음성 재생을 지원하지 않아요');
+      return false;
+    }
+    var steps = learnSeqSteps(w);
+    if (!steps.length) return false;
+    stopSpeech();                     /* 앞 카드의 낭독·밑줄·타이머를 정리하고 token 을 올린다 */
+    playSeq.steps = steps;
+    playSeq.idx = 0;
+    playSeq.active = true;
+    var token = playSeq.token;
+    /* cancel() 직후 같은 tick 에서 speak() 하면 무시하는 브라우저가 있어 한 박자 뒤에 시작한다. */
+    playSeq.timer = setTimeout(function () {
+      playSeq.timer = null;
+      if (token !== playSeq.token) return;
+      playSeqStep(token);
+    }, 60);
+    return true;
+  }
+
+  function playSeqStep(token) {
+    if (token !== playSeq.token) return;
+    var step = playSeq.steps[playSeq.idx];
+    if (!step) { playSeq.active = false; resetSeqBadge(); return; }
+    setSeqBadge((step.kind === 'word' ? '발음 ' : '예문 ') + step.no + '/' + step.total);
+    var u;
+    try {
+      u = new SpeechSynthesisUtterance(step.text);
+    } catch (e0) {
+      stopPlaySeq();
+      return;
+    }
+    u.lang = 'en-US';
+    u.rate = 0.92;
+    playSeq.u = u;
+    if (step.track) startReadTrack(step.track, u);
+    u.onstart = function () {
+      if (token !== playSeq.token) return;
+      readNoteStart(u);
+    };
+    u.onboundary = function (ev) {
+      if (token !== playSeq.token) return;
+      readNoteBoundary(u, ev);
+    };
+    u.onend = function () {
+      readNoteEnd(u, true);
+      if (token !== playSeq.token) return;
+      playSeqAdvance(token, step.kind);
+    };
+    u.onerror = function () {
+      readNoteEnd(u, false);
+      if (token !== playSeq.token) return;
+      /* 정책 차단·음성 엔진 오류는 조용히 접는다. 따라하기 줄을 탭하면 그때 다시 읽는다. */
+      stopPlaySeq();
+    };
+    try {
+      if (window.speechSynthesis.paused && window.speechSynthesis.resume) window.speechSynthesis.resume();
+      window.speechSynthesis.speak(u);
+    } catch (e1) {
+      stopPlaySeq();
+    }
+  }
+
+  function playSeqAdvance(token, fromKind) {
+    playSeq.idx++;
+    var next = playSeq.steps[playSeq.idx];
+    if (!next) {
+      playSeq.active = false;
+      /* 마지막 예문의 밑줄이 사라질 시간을 조금 두고 진행 표시를 되돌린다. */
+      playSeq.timer = setTimeout(function () {
+        playSeq.timer = null;
+        if (token === playSeq.token) resetSeqBadge();
+      }, 900);
+      return;
+    }
+    var gap = LEARN_SEQ_GAP_SWITCH;
+    if (next.kind === fromKind) gap = (next.kind === 'word') ? LEARN_SEQ_GAP_WORD : LEARN_SEQ_GAP_EX;
+    playSeq.timer = setTimeout(function () {
+      playSeq.timer = null;
+      if (token !== playSeq.token) return;
+      playSeqStep(token);
+    }, gap);
+  }
+
+  /* 새 단어 카드의 「소리내어 따라해보세요」 줄 — 탭하면 발음 3회·예문 2회를 다시 들려준다. */
+  function followSeqHTML(w) {
+    var n = '발음 ' + LEARN_SEQ_WORD + '회' + (learnSeqHasExample(w) ? ' · 예문 ' + LEARN_SEQ_EX + '회' : '');
+    return '<button class="follow-seq' + (settings.autoSpeak ? ' auto' : '') + '" data-action="replay-seq"' +
+      ' aria-label="소리내어 따라해보세요 — ' + n + '를 들려줘요">' +
+      '<span class="fs-ico" aria-hidden="true">' + SVG_SOUND + '</span>' +
+      '<span class="fs-txt">소리내어 따라해보세요</span>' +
+      '<span class="fs-badge" id="seq-badge">' + esc(learnSeqIdleText(w)) + '</span>' +
+      '</button>';
+  }
+
   /* ═══════════════ 2-d. 발음 자동재생 ═══════════════ */
 
   var sessionSeq = 0;
@@ -2337,7 +2514,7 @@
     var w = currentSessionWord();
     if (!w) return;
     if (session.phase === 'recall') speakEnglish(sentenceOf(w, modeAt(session, session.recallIndex)).en, null, '예문 듣기', 'rd-quiz');
-    else speakEnglish(w.word, null, '발음 듣기');
+    else startLearnSequence(w);       /* 1일차: 발음 3회 → 예문 2회 */
   }
 
   function setAutoSpeak(on) {
@@ -2351,7 +2528,7 @@
       if (w && revealed) {
         lastSpokenKey = autoSpeakKey();
         if (session.phase === 'recall') speakEnglish(sentenceOf(w, modeAt(session, session.recallIndex)).en, null, '예문 듣기', 'rd-quiz');
-        else speakEnglish(w.word, null, '발음 듣기');
+        else startLearnSequence(w);
       }
     }
     if (sheetMode === 'settings') openSettings();
@@ -3711,6 +3888,7 @@
   }
 
   function startNewSession() {
+    speechWarmUp();
     cancelAutoNext();
     resetWrongReview();
     var left = quotaLeft();
@@ -3745,6 +3923,7 @@
   /* 오늘 목표를 채운 뒤 고르는 추가 학습: 오늘 목표와 별개로 모르는 새 단어 n개를
      똑같이 외우고 빈칸 테스트까지 진행한다. 건너뛰기도 그대로 동작한다. */
   function startExtraSession(n) {
+    speechWarmUp();
     var want = Math.round(Number(n));
     if (!(want > 0)) return false;
     cancelAutoNext();
@@ -3784,6 +3963,7 @@
   }
 
   function startBucketSession(key) {
+    speechWarmUp();
     cancelAutoNext();
     resetWrongReview();
     var arr = (key === 'today') ? dueWords() : bucketWords(key);
@@ -3973,6 +4153,7 @@
       '<span class="count">' + (session.learnIndex + 1) + ' / ' + total + '</span></div>' +
       '<div class="hw-row"><div class="headword"><span>' + esc(w.word) + '</span></div>' +
         speakBtn(w.word, '단어 듣기') + '</div>' +
+      followSeqHTML(w) +
       ((phonTxt || posTxt) ? '<div class="phon">' + phonTxt + (phonTxt && posTxt ? ' · ' : '') + posTxt + '</div>' : '') +
       '<div class="meaning">' + esc(w.meaning) + '</div>' +
       (w.example ? exHTML : '') +
@@ -6213,7 +6394,7 @@
   function proBuyHTML() {
     if (isPro()) return '';
     if (PRO_BUY_URL) {
-      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 5,900원)</a>';
+      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 9,900원)</a>';
     }
     return '<div class="pro-soon"><b>판매처 연결 준비 중입니다</b>' +
       '<span>3개월(90일) 이용권입니다. 크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
@@ -6818,7 +6999,7 @@
   function setTab(name) {
     activeTab = name;
     /* 다른 탭으로 옮기면 대기 중인 자동 전환 타이머와 오답 연속 듣기를 정리한다. */
-    if (name !== 'learn') { cancelAutoNext(); stopWrongPlay(); }
+    if (name !== 'learn') { cancelAutoNext(); stopWrongPlay(); stopSpeech(); }
     renderTab(name);
     var views = ['home', 'learn', 'list', 'stats'];
     for (var i = 0; i < views.length; i++) {
@@ -6955,6 +7136,15 @@
       if (ti) setReviewTime(ti.value);
       return;
     }
+    if (name === 'replay-seq') {
+      /* 카드의 「소리내어 따라해보세요」 줄: 자동재생이 꺼져 있어도 탭하면 바로 읽어 준다. */
+      if (!session || session.phase !== 'learn') return;
+      var seqWord = currentSessionWord();
+      if (!seqWord) return;
+      speechWarmUp();
+      startLearnSequence(seqWord, true);
+      return;
+    }
     if (name === 'toggle-auto') { setAutoSpeak(!settings.autoSpeak); return; }
     if (name === 'speak') {
       stopWrongPlay();
@@ -7006,6 +7196,20 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closeSheet();
   });
+
+  /* 화면을 벗어나거나 앱을 내리면 반복 재생을 멈춘다(일부 WebView 는 백그라운드에서도 계속 읽는다). */
+  try {
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('pagehide', function () { stopSpeech(); });
+    }
+  } catch (e_page) {}
+  try {
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) stopSpeech();
+      });
+    }
+  } catch (e_vis) {}
 
   /* ═══════════════ 12. 시작 ═══════════════ */
 

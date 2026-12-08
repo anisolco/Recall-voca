@@ -629,6 +629,33 @@
   .switch.on{background:linear-gradient(180deg,#4A8DF0,#2563EB);}
   .switch.on i{left:21px;}
 
+  /* ── 1일차 따라 말하기 (발음 3 · 예문 2) ─────── */
+  .follow-seq{
+    display:flex; align-items:center; gap:7px; width:100%; margin:11px 0 0; padding:7px 9px;
+    border:1.5px solid #C7DCF6; border-radius:8px;
+    background:linear-gradient(180deg,#F7FBFF,#E8F2FE); color:var(--blue-deep);
+    text-align:left; box-shadow:0 2px 0 #DEEAF8;
+    position:relative; z-index:1;
+  }
+  .follow-seq:active{transform:translateY(1px); box-shadow:none;}
+  .follow-seq .fs-ico{display:inline-flex; align-items:center; font-size:12px; line-height:1; opacity:.9;}
+  .follow-seq .fs-txt{
+    flex:1; min-width:0; font-size:12.5px; font-weight:800; letter-spacing:-.01em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .follow-seq .fs-badge{
+    flex:0 0 auto; min-width:62px; text-align:center; font-family:var(--font-mono);
+    font-size:10.5px; font-weight:700; letter-spacing:0; color:#6C7F96;
+    background:#fff; border:1.5px solid #D7E4F4; border-radius:5px; padding:2px 6px;
+  }
+  .follow-seq .fs-badge.on{color:#1D4ED8; border-color:#9CC0F0; background:#EFF6FF;}
+  .follow-seq .fs-badge[hidden]{display:none;}
+  .follow-seq:not(.auto){
+    border-style:dashed; background:linear-gradient(180deg,#FBFCFF,#F1F5FA);
+    color:#5C6F87; box-shadow:0 2px 0 #EDF1F7;
+  }
+
+
   /* ── stats ─────────────────────────────────── */
   .stat-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
   .stat{

@@ -68,6 +68,16 @@ python3 -m http.server 8000
 - **Netlify / Cloudflare Pages**: 폴더를 그대로 드래그하거나 빌드 없이 배포.
 - 다른 주소로 옮기면 `index.html`의 `og:url`·`canonical`·`og:image`와 `manifest.json`의 `id`를 그 주소로 함께 바꿔 주세요.
 
+## 1일차 새 단어 자동 재생 — 발음 3회 · 예문 2회
+
+새 단어 학습 카드가 열리거나 `모르는 단어 · 외우기`로 다음 단어로 넘어가면, **발음 자동재생이 켜져 있을 때**(기본 ON) 손대지 않아도 읽어 줍니다.
+
+- 순서: **단어 발음 3회**(짧은 간격) → **예문 2회**(기존 실시간 밑줄 따라 읽기와 함께). 예문이 없는 단어는 발음 3회만 읽습니다.
+- 카드에는 **`소리내어 따라해보세요`** 줄이 단어 옆에 붙고, 오른쪽 배지가 `발음 1/3` → `발음 3/3` → `예문 1/2` → `예문 2/2`로 진행을 알려 줍니다. 쉬는 동안에는 `발음 3 · 예문 2`로 돌아갑니다.
+- 그 줄을 탭하면 **지금 바로** 발음 3회·예문 2회를 다시 들려줍니다(자동재생이 꺼져 있어도 동작).
+- 중단: 다음 단어로 넘어가기, `단어 듣기`/`예문 듣기` 수동 재생, 다른 탭으로 이동, 학습 그만두기, 앱을 내리거나 화면을 벗어나면 진행 중이던 반복과 `speechSynthesis.cancel()`이 함께 정리됩니다.
+- 첫 탭(`바로 시작`·`모르는 단어 N개 학습 시작`)에서 음성 엔진을 깨워(`getVoices`) 안드로이드 WebView·브라우저의 첫 발화 차단을 피합니다. 그래도 막히면 조용히 접고 오류를 띄우지 않으며, 카드의 줄을 탭하면 그때 바로 재생됩니다.
+
 ## 예문 따라 읽기 (실시간 밑줄)
 
 예문 빈칸 시험에서 보기를 고르면 완성된 예문이 화면에 남고, 발음(TTS)이 읽는 단어에 **밑줄이 실시간으로 그어지며 따라갑니다**. 지나간 단어는 밑줄이 남고, 지금 읽는 단어는 살짝 하이라이트됩니다.
@@ -150,7 +160,7 @@ python3 -m http.server 8000
 
 ## PRO 설정
 
-1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 5,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
+1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 9,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
 2. **코드 발급/해시**: `work/recall-vocab-web/build/make_codes.py`가 `RV-XXXX-XXXX` 50개와 SHA-256 해시를 만들어
    - `work/recall-vocab-web/build/codes.json` (해시 원본)
    - `downloads/recall_vocab_pro_codes.md` (판매자 보관용 코드표)
@@ -173,6 +183,11 @@ python3 -m http.server 8000
 - 백업(JSON)에는 이용권이 포함되지 않아, 백업 파일을 나눠 써도 PRO가 따라가지 않습니다.
 
 ## 검증
+
+1일차 자동 재생(발음 3회 · 예문 2회)은 `python3 checks/recall-vocab/test_learn_autoplay.py` —
+카드의 `소리내어 따라해보세요` 줄·진행 배지, `발음 1/3 → 3/3 → 예문 1/2 → 2/2` 순서와 간격,
+다음 단어·수동 발음·탭 이동·설정 OFF·음성 오류에서의 중단 가드, 저장값 무변경(쓰기 0회)을 확인합니다
+(2026-12-09 기준 51/51 통과). 390×844·360×740 화면 스크린샷은 `work/recall-vocab-web/shots/autoplay/`.
 
 `python3 work/recall-vocab-web/build/smoke.py` — 로컬 서버 + Playwright 크로미움으로
 390×844 · 320×568, 라이트/다크에서 **첫 실행 온보딩 4단계(이론 → 퀴즈 → 레벨 테스트 → 사용법)** · 무료 체험 ·
