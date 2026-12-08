@@ -921,6 +921,30 @@
      (파일을 읽지 못해도 기본 300단어는 그대로 동작한다.) */
   var EXTRA_WORDS = (typeof window !== 'undefined' && window.RV_WORDS_EXTRA) ? window.RV_WORDS_EXTRA : [];
 
+  /* 3회(7일차) 복습용 두 번째 예문 — ex2.js 가 먼저 읽혀 window.RV_EX2_RAW 에 담긴다.
+     "단어ID\t영어 예문\t한글 해석" 줄바꿈 목록. 파일이 없으면 기본 예문으로 폴백한다. */
+  var EX2_MAP = {};
+  var EX2_LOADED = false;
+  function secondExampleMap() {
+    if (EX2_LOADED) return EX2_MAP;
+    EX2_LOADED = true;
+    var raw = (typeof window !== 'undefined' && typeof window.RV_EX2_RAW === 'string') ? window.RV_EX2_RAW : '';
+    if (!raw) return EX2_MAP;
+    var lines = raw.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (!ln) continue;
+      var a = ln.indexOf('\t');
+      if (a < 0) continue;
+      var b = ln.indexOf('\t', a + 1);
+      if (b < 0) continue;
+      var en = ln.slice(a + 1, b);
+      var ko = ln.slice(b + 1);
+      if (en) EX2_MAP[ln.slice(0, a)] = [en, ko];
+    }
+    return EX2_MAP;
+  }
+
   /* ── 단어 인덱스 (기본 300 + 확장 5,700 + 내가 추가한 단어) ─────────────
      WORDS·WORD_MAP은 기본 단어와 사용자가 추가한 단어를 합친 목록이다.
      모든 단어는 word · phonetic · pos · meaning · synonyms · example · exampleKo · level을 갖춘다. */
@@ -972,6 +996,12 @@
     for (var i = 0; i < BASE_WORDS.length; i++) list.push(normalizeWord(BASE_WORDS[i]));
     for (var e = 0; e < EXTRA_WORDS.length; e++) list.push(normalizeWord(EXTRA_WORDS[e]));
     for (var j = 0; j < customWords.length; j++) list.push(normalizeWord(customWords[j]));
+    /* 두 번째 예문을 붙인다. 없는 단어(내 단어·생성 실패)는 그대로 두고 기본 예문으로 낸다. */
+    var ex2map = secondExampleMap();
+    for (var q = 0; q < list.length; q++) {
+      var pair = ex2map[list[q].id];
+      if (pair) { list[q].ex2 = pair[0]; list[q].ex2Ko = pair[1]; }
+    }
     ALL_WORDS = list;
     WORDS = visibleWords(list);
     var map = {};
@@ -1901,7 +1931,7 @@
         '<div class="hw-step"><span class="hw-num">3</span><span class="hw-body">' +
           '<em class="hw-step-label">STEP 3</em><b>1·3·7·14·30일 복습</b>' +
           '<span>복습 날짜에 맞춰 <em>5분씩</em>만 다시 꺼내 보면 장기기억 완성. 30일을 넘긴 단어는 캐릭터 도감이 열려요. ' +
-          '<em>1일차(1회) 복습</em>은 <em>뜻을 보고 영어 단어를 고르는</em> 문제로, 3·7·14·30일차는 예문 빈칸으로 나와요.</span></span></div>' +
+          '<em>1일차(1회) 복습</em>은 <em>뜻을 보고 영어 단어를 고르는</em> 문제로, <em>7일차(3회) 복습</em>은 <em>새 예문 빈칸</em>으로, 나머지는 배운 예문 빈칸으로 나와요.</span></span></div>' +
       '</div>' +
       '<p class="gd-p" style="margin-top:10px;">아는 단어는 <b>「아는 단어 · 건너뛰기」</b>로 빼면 오늘 목표에서 빠져요. ' +
       '복습 알림은 <b>설정</b>에서 시간을 정할 수 있어요.</p>' +
@@ -2083,8 +2113,8 @@
   }
 
   /* 예문에서 목표 단어(활용형 포함)가 있는 구간 */
-  function exampleHitRange(w) {
-    var ex = String((w && w.example) || '');
+  function exampleHitRange(w, text) {
+    var ex = String((text === undefined || text === null) ? ((w && w.example) || '') : text);
     var wd = String((w && w.word) || '').trim();
     if (!ex || !wd) return null;
     var m = wordFormRegex(wd).exec(ex);
@@ -2271,7 +2301,7 @@
     if (session.phase === 'recall' && !session.checked) return;
     var w = currentSessionWord();
     if (!w) return;
-    if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기', 'rd-quiz');
+    if (session.phase === 'recall') speakEnglish(sentenceOf(w, modeAt(session, session.recallIndex)).en, null, '예문 듣기', 'rd-quiz');
     else speakEnglish(w.word, null, '발음 듣기');
   }
 
@@ -2285,7 +2315,7 @@
       var revealed = (session.phase !== 'recall') || session.checked;
       if (w && revealed) {
         lastSpokenKey = autoSpeakKey();
-        if (session.phase === 'recall') speakEnglish(w.example, null, '예문 듣기', 'rd-quiz');
+        if (session.phase === 'recall') speakEnglish(sentenceOf(w, modeAt(session, session.recallIndex)).en, null, '예문 듣기', 'rd-quiz');
         else speakEnglish(w.word, null, '발음 듣기');
       }
     }
@@ -2764,7 +2794,7 @@
     /* 문제 유형(뜻 → 영어 / 예문 빈칸). 예전 세션에는 없으니 단어 기록에서 채운다. */
     if (Object.prototype.toString.call(s.recallModes) !== '[object Array]') s.recallModes = [];
     for (var mi = 0; mi < s.recallQueue.length; mi++) {
-      if (s.recallModes[mi] !== 'm2w' && s.recallModes[mi] !== 'ex') s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
+      if (s.recallModes[mi] !== 'm2w' && s.recallModes[mi] !== 'ex' && s.recallModes[mi] !== 'ex2') s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
     }
     if (s.recallModes.length > s.recallQueue.length) s.recallModes.length = s.recallQueue.length;
     /* 저장된 세션이 3회 제한을 넘긴 회차를 들고 있으면 마지막 시도로 읽는다. */
@@ -3510,7 +3540,8 @@
     html += '<p class="home-note">아는 단어는 학습 화면에서 <b>「아는 단어 · 건너뛰기」</b>를 누르면 오늘 목표에서 빠지고, 그 자리는 다음 새 단어로 채워져요. ' +
       '모르는 단어 ' + target + '개가 모이면 한 번에 예문 빈칸 테스트를 봐요. ' +
       '빈칸에 들어갈 단어를 4개 보기에서 고르면 바로 채점되고 잠깐 뒤 다음 문제로 넘어가요. 틀린 단어는 오늘 복습으로 들어가 세션 끝에 최대 두 번 더 시험 쳐요(한 단어 3회까지). 3번 틀리면 1일차 복습으로 넘겨요. ' +
-      '일자를 탭하면 그 구간의 단어를 모아 보거나 바로 복습할 수 있어요.</p>';
+      '일자를 탭하면 그 구간의 단어를 모아 보거나 바로 복습할 수 있어요. ' +
+      '1일차는 뜻 → 영어, 7일차는 배운 것과 다른 새 예문 빈칸으로 한 번 더 확인해요.</p>';
 
     document.getElementById('view-home').innerHTML = html;
   }
@@ -3882,10 +3913,10 @@
     return new RegExp('\\b(?:' + alts.join('|') + ')\\b', 'gi');
   }
 
-  /* 예문에서 목표 단어를 찾아 빈칸으로 바꾼 문장 HTML. reveal이면 찾은 형태를 그대로 채운다.
-     reveal일 때는 단어마다 span을 씌워, 발음이 읽는 단어에 밑줄이 따라가게 한다. */
-  function blankSentenceHTML(w, reveal) {
-    var ex = String(w.example || '');
+  /* 예문에서 목표 단어를 찾아 빈칸으로 바꾸는 문장 HTML. reveal이면 찾은 형태를 그대로 채운다.
+     text를 주지 않으면 기본 예문(w.example)을 쓴다. */
+  function blankSentenceHTML(w, reveal, text) {
+    var ex = String((text === undefined || text === null) ? (w.example || '') : text);
     var m = wordFormRegex(w.word).exec(ex);
     if (reveal) {
       if (!m) return esc(ex) + ' <span class="blank filled">' + esc(w.word) + '</span>';
@@ -3897,12 +3928,31 @@
   }
 
   /* 예문에 그 단어(활용형 포함)가 들어 있는지 — 없으면 「뜻 맞추기」 문제로 출제한다. */
-  function exampleHasWord(w) {
+  function exampleHasWord(w, text) {
     if (!w) return false;
-    var ex = String(w.example || '');
+    var ex = String((text === undefined || text === null) ? (w.example || '') : text);
     var wd = String(w.word || '').trim();
     if (!ex || !wd) return false;
+    wordFormRegex(wd).lastIndex = 0;
     return wordFormRegex(wd).test(ex);
+  }
+
+  /* 3회 복습(7일차)에 쓸 두 번째 예문. 데이터·단어 포함 여부를 확인해, 어긋나면 null을 준다. */
+  function secondExample(w) {
+    if (!w || typeof w.ex2 !== 'string' || !w.ex2) return null;
+    if (typeof w.ex2Ko !== 'string' || !w.ex2Ko) return null;
+    if (String(w.ex2).trim() === String(w.example || '').trim()) return null;
+    if (!exampleHasWord(w, w.ex2)) return null;
+    return { en: w.ex2, ko: w.ex2Ko };
+  }
+
+  /* 이 문제에 쓸 문장. mode가 'ex2'이고 두 번째 예문이 준비되어 있으면 그것을, 아니면 기본 예문을 준다. */
+  function sentenceOf(w, mode) {
+    if (mode === 'ex2') {
+      var s = secondExample(w);
+      if (s) return s;
+    }
+    return { en: String((w && w.example) || ''), ko: String((w && w.exampleKo) || '') };
   }
 
   /* 뜻 맞추기 보기: 같은 품사 · 비슷한 레벨을 앞세우고, 의미가 겹치지 않게 3개를 고른다. */
@@ -3958,14 +4008,15 @@
     if (ia < 0 || ib < 0) return 9;
     return Math.abs(ia - ib);
   }
-  /* 정답 1개 + 오답 3개: 같은 품사 · 비슷한 레벨 순으로 고르고, 예문에 이미 보이는 단어는 뺀다. */
-  function optionsFor(w) {
+  /* 정답 1개 + 오답 3개: 같은 품사 · 비슷한 레벨 순으로 고르고, 문제 문장에 이미 보이는 단어는 뺀다. */
+  function optionsFor(w, text) {
+    var sent = String((text === undefined || text === null) ? (w.example || '') : text);
     var buckets = [[], [], [], []];
     for (var i = 0; i < WORDS.length; i++) {
       var d = WORDS[i];
       if (!d || d.id === w.id || d.word === w.word) continue;
       if (w.synonyms.indexOf(d.word) >= 0 || d.synonyms.indexOf(w.word) >= 0) continue;
-      if ((d._re || wordFormRegex(d.word)).test(w.example)) continue;
+      if ((d._re || wordFormRegex(d.word)).test(sent)) continue;
       var gap = levelGap(d, w);
       var score = samePos(d, w) ? (gap <= 1 ? 0 : 1) : (gap <= 1 ? 2 : 3);
       buckets[score].push(d.id);
@@ -3980,20 +4031,27 @@
     return shuffleIds(ids);
   }
 
-  /* ── 1회(1일차) 복습은 「뜻 → 영어」 선택형으로 낸다 ─────────
-     기억 단계가 step 1인 단어만 해당한다. 새 단어 학습, 0일(오늘 다시),
-     3·7·14·30일차 복습은 기존처럼 예문 빈칸으로 낸다. */
+  /* ── 복습 문제 유형 ──────────────────────────────────
+     1회(1일차, step 1)  : 「뜻 → 영어」 선택형
+     2회(3일차, step 2)  : 기본 예문 빈칸
+     3회(7일차, step 3)  : 두 번째 예문 빈칸 ('ex2')
+     4·5회(14·30일차)   : 기본 예문 빈칸
+     새 단어 학습과 0일(오늘 다시)은 기본 예문 빈칸으로 낸다. */
   function isFirstReviewStep(p) {
     return !!p && p.skipped !== true && stepOf(p) === 1;
   }
+  function isThirdReviewStep(p) {
+    return !!p && p.skipped !== true && stepOf(p) === 3;
+  }
 
-  /* 이 단어를 지금 어떤 유형으로 낼지: 'm2w'(뜻 → 영어) 또는 'ex'(예문 빈칸).
+  /* 이 단어를 지금 어떤 유형으로 낼지: 'm2w'(뜻 → 영어) · 'ex2'(두 번째 예문 빈칸) · 'ex'(예문 빈칸).
      예문이 없거나 예문에 단어가 없는 내 단어는 기존 「뜻 맞추기」로 나가므로 'ex'. */
   function questionModeFor(id) {
     var w = WORD_MAP[id];
     if (!w) return 'ex';
-    if (!exampleHasWord(w)) return 'ex';
-    return isFirstReviewStep(progress[id]) ? 'm2w' : 'ex';
+    if (isFirstReviewStep(progress[id]) && exampleHasWord(w)) return 'm2w';
+    if (isThirdReviewStep(progress[id]) && secondExample(w)) return 'ex2';
+    return 'ex';
   }
   function modesFor(ids) {
     var out = [];
@@ -4005,9 +4063,21 @@
     if (!s || !s.recallQueue) return 'ex';
     var modes = s.recallModes;
     if (Object.prototype.toString.call(modes) === '[object Array]' && typeof modes[i] === 'string') {
-      return modes[i] === 'm2w' ? 'm2w' : 'ex';
+      if (modes[i] === 'm2w') return 'm2w';
+      if (modes[i] === 'ex2') return 'ex2';
+      return 'ex';
     }
     return questionModeFor(s.recallQueue[i]);
+  }
+  /* 오답 복습 노트에서 그 단어에 실제로 냈던 문장 */
+  function sentenceForWrongNote(w) {
+    var mode = 'ex';
+    if (w && session && Object.prototype.toString.call(session.recallQueue) === '[object Array]') {
+      for (var i = 0; i < session.recallQueue.length; i++) {
+        if (session.recallQueue[i] === w.id) { mode = modeAt(session, i); break; }
+      }
+    }
+    return sentenceOf(w, mode);
   }
 
   /* 뜻 → 영어 보기 3개: 같은 품사 · 비슷한 레벨의 다른 단어.
@@ -4058,22 +4128,28 @@
     if (session.checked && !session.picked) { session.checked = false; session.result = null; }
     var checked = !!session.checked;
     var wrong = (session.result === 'wrong');
+    /* 이 문제에 쓸 문장 — 3회(7일차) 복습은 두 번째 예문, 나머지는 기본 예문. */
+    var mode = modeAt(session, session.recallIndex);
+    var sent = sentenceOf(w, mode);
     /* 예문이 없거나 예문에 단어가 없는 내 단어는 「뜻 맞추기」 문제로 낸다. */
-    var meaningQuiz = !exampleHasWord(w);
+    var meaningQuiz = !sent.en || !exampleHasWord(w, sent.en);
     /* 1회(1일차) 복습 단어는 뜻을 보여 주고 영어 단어를 고르게 한다. */
-    var m2w = !meaningQuiz && modeAt(session, session.recallIndex) === 'm2w';
+    var m2w = !meaningQuiz && mode === 'm2w';
+    /* 3회(7일차) 복습은 또 다른 예문으로 빈칸 문제를 낸다. */
+    var ex2Mode = !meaningQuiz && mode === 'ex2';
     var opts = session.options;
     if (Object.prototype.toString.call(opts) !== '[object Array]' || opts.length < 4) {
-      opts = meaningQuiz ? meaningOptionsFor(w) : (m2w ? wordOptionsFor(w) : optionsFor(w));
+      opts = meaningQuiz ? meaningOptionsFor(w) : (m2w ? wordOptionsFor(w) : optionsFor(w, sent.en));
       session.options = opts;
       saveSession();
     }
 
     var sub = (session.recallIndex + 1) + ' / ' + total + ' · ';
     sub += isRetest
-      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개' + (m2w ? ' · 뜻 → 영어' : ''))
+      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개' + (m2w ? ' · 뜻 → 영어' : (ex2Mode ? ' · 새 예문' : '')))
       : (m2w ? '뜻을 보고 올바른 영어 단어를 고르세요'
-        : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요' : '빈칸에 들어갈 단어를 고르세요'));
+        : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요'
+          : (ex2Mode ? '새 예문의 빈칸에 들어갈 단어를 고르세요' : '빈칸에 들어갈 단어를 고르세요')));
 
     var html = '';
     html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
@@ -4086,7 +4162,8 @@
         (finalAttempt
           ? '마지막 시험이에요. 이번에도 틀리면 1일차 복습으로 넘어가요.'
           : (m2w ? '방금 틀린 단어예요. 이번엔 뜻에 맞는 영어 단어를 골라 볼까요?'
-            : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?')) +
+            : (ex2Mode ? '방금 틀린 단어예요. 같은 새 예문으로 한 번 더 볼까요?'
+              : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?'))) +
         '<span>남은 재시험 ' + retestLeft + '개</span></div>';
     }
     html += '<section class="card learn-card quiz' + (checked ? ' skippable' : '') + '"' +
@@ -4094,6 +4171,7 @@
       '<div class="learn-top"><span class="badges">' + SVG_HEART +
       (isRetest ? '<span class="badge retest">' + attemptTag + '</span>' : '') +
       (m2w ? '<span class="badge rev1">1회 복습</span>' : '') +
+      (ex2Mode ? '<span class="badge rev3">3회 복습 · 새 예문</span>' : '') +
       '<span class="badge">' + w.levelEn + '</span>' + gradeTag(w.level) + '</span>' +
       '<span class="count">' + (session.recallIndex + 1) + ' / ' + total + '</span></div>' +
       (m2w && !checked
@@ -4103,8 +4181,8 @@
           '</div>' +
           '<p class="quiz-ko">이 뜻을 가진 영어 단어를 고르세요</p>'
         : '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
-            (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked)) + '</p>' +
-          '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(w.exampleKo)) + '</p>') +
+            (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked, sent.en)) + '</p>' +
+          '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(sent.ko)) + '</p>') +
       '<div class="opts">';
 
     for (var i = 0; i < opts.length; i++) {
@@ -4146,8 +4224,8 @@
           (nextLabel ? ' · 다음 복습 ' + esc(nextLabel) : '') + '</span></div>';
       }
       /* 완성된 예문을 다시 들으며 밑줄 따라 읽기 */
-      if (!meaningQuiz && w.example) {
-        html += '<div class="fb-read">' + speakBtn(w.example, '예문 듣기', 'read-btn', 'rd-quiz') +
+      if (!meaningQuiz && sent.en) {
+        html += '<div class="fb-read">' + speakBtn(sent.en, '예문 듣기', 'read-btn', 'rd-quiz') +
           '<span class="fb-read-tip">읽는 단어에 밑줄이 그어져요</span></div>';
       }
       html += '<div class="auto-track ' + (wrong ? 'bad' : 'ok') + '">' +
@@ -4333,7 +4411,8 @@
     wrongPlay.queue = [];
     for (var i = 0; i < words.length; i++) {
       wrongPlay.queue.push({ text: words[i].word, track: '' });
-      if (words[i].example) wrongPlay.queue.push({ text: words[i].example, track: 'rd-w-' + words[i].id });
+      var ws = sentenceForWrongNote(words[i]);
+      if (ws.en) wrongPlay.queue.push({ text: ws.en, track: 'rd-w-' + words[i].id });
     }
     renderLearn();
     wrongPlayNext();
@@ -4341,6 +4420,7 @@
 
   function wrongRowHTML(w, movedIds) {
     var open = !!wrongOpen[w.id];
+    var wsent = sentenceForWrongNote(w);
     var badge = (movedIds.indexOf(w.id) >= 0)
       ? '<span class="wr-badge next">1일차 복습</span>'
       : '<span class="wr-badge">오늘 복습</span>';
@@ -4353,16 +4433,16 @@
         '<span class="wr-mean">' + esc(w.meaning) + '</span>' +
       '</button>' +
       '<div class="wr-acts">' + speakBtn(w.word, '발음') +
-        (w.example ? '<button class="wr-ex-btn" data-action="toggle-wrong-ex" data-word="' + w.id + '">' +
+        (wsent.en ? '<button class="wr-ex-btn" data-action="toggle-wrong-ex" data-word="' + w.id + '">' +
           (open ? '예문 닫기' : '예문 보기') + '</button>' : '') +
       '</div>';
-    if (w.example && open) {
-      var hit = exampleHitRange(w);
+    if (wsent.en && open) {
+      var hit = exampleHitRange(w, wsent.en);
       html += '<div class="wr-ex">' +
         '<p class="wr-ex-en" id="rd-w-' + esc(w.id) + '">' +
-          readSentenceHTML(w.example, hit ? hit.s : -1, hit ? hit.e : -1, 'rd-hit') + '</p>' +
-        speakBtn(w.example, '예문 듣기', '', 'rd-w-' + esc(w.id)) +
-        (w.exampleKo ? '<p class="ko">' + esc(w.exampleKo) + '</p>' : '') +
+          readSentenceHTML(wsent.en, hit ? hit.s : -1, hit ? hit.e : -1, 'rd-hit') + '</p>' +
+        speakBtn(wsent.en, '예문 듣기', '', 'rd-w-' + esc(w.id)) +
+        (wsent.ko ? '<p class="ko">' + esc(wsent.ko) + '</p>' : '') +
         '</div>';
     }
     html += '</div>';

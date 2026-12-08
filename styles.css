@@ -762,6 +762,7 @@
 
   /* ── 1회 복습: 뜻 → 영어 단어 고르기 ───────── */
   .badge.rev1{color:#7A4B12; background:linear-gradient(180deg,#FFF7E8,#FDEBCB); border-color:#EFD3A2;}
+  .badge.rev3{color:#134E4A; background:linear-gradient(180deg,#ECFBF7,#D4F3EC); border-color:#A9E0D6;}
   .quiz-mean{margin-top:14px; position:relative; z-index:1;}
   .pos-badge{
     display:inline-block; font-size:10px; font-weight:800; letter-spacing:.06em;

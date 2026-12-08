@@ -1,12 +1,13 @@
 /* RECALL VOCAB 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v12';
+const CACHE = 'recall-vocab-web-v13';
 const ASSETS = [
   './',
   'index.html',
   'styles.css',
   'app.js',
   'words_extra.js',
+  'ex2.js',
   'silver-heart.jpg',
   'fonts/Galmuri11.woff2',
   'manifest.json?v=3',
