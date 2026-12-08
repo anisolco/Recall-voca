@@ -2283,6 +2283,28 @@
   @media (max-height:660px){
     .df-field{height:150px;}
   }
+  /* 작은 화면(320×568 등) — 한 판이 스크롤 없이 한 화면에 들어오게 숨을 졸인다. */
+  @media (max-height:690px){
+    .gx-scr{padding:9px 9px 10px;}
+    .gx-bar{margin-bottom:7px;}
+    .gx-hud > div{padding:5px 3px;}
+    .gx-hud b{font-size:13.5px;}
+    .gx-opt{padding:8px 9px; font-size:12.5px;}
+    .gx-opts,.df-opts{gap:6px;}
+    .gx-tip{display:none;}
+    .df-field{height:138px; margin-top:8px;}
+    .df-card b{font-size:16px;}
+    .gx-arena{padding:10px 11px 9px; margin-top:8px;}
+    .gx-word{font-size:22px; margin-top:2px;}
+    .mt-tile{min-height:40px; padding:6px 8px; font-size:11.5px;}
+    .mt-tile.mt-w{font-size:11.5px;}
+    .mt-col{gap:6px;}
+    .mt-board{gap:6px; margin-top:8px;}
+    .mt-track{margin:7px 0 9px;}
+    .mt-ask{font-size:12px; line-height:1.45;}
+    .mt-note{display:none;}
+    .mt-card{padding:12px 12px 11px;}
+  }
   @media (prefers-reduced-motion: reduce){
     .mt-tile,.mt-banner,.gx-pop,.gx-hearts i,.df-card,.gx-over{animation:none !important;}
   }
