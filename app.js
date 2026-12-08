@@ -1896,7 +1896,7 @@
         '<button class="btn ghost" data-action="guide-close">닫기</button>' +
         '</div>';
     }
-    html += '<p class="gd-note">홈 맨 위의 <b>학습 원리 · 사용법</b>과 설정에서 언제든 다시 볼 수 있어요.</p>';
+    html += '<p class="gd-note">홈의 <b>학습 원리 · 사용법</b>과 설정에서 언제든 다시 볼 수 있어요.</p>';
     return html;
   }
 
@@ -2790,6 +2790,9 @@
     '<rect x="0" y="2" width="9" height="2"/><rect x="1" y="4" width="7" height="1"/>' +
     '<rect x="2" y="5" width="5" height="1"/><rect x="3" y="6" width="3" height="1"/>' +
     '<rect x="4" y="7" width="1" height="1"/></svg>';
+  var SVG_PLAY = '<svg class="ico-px ts-play" viewBox="0 0 12 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="3" y="1" width="2" height="10"/><rect x="5" y="2" width="2" height="8"/>' +
+    '<rect x="7" y="3" width="2" height="6"/><rect x="9" y="4" width="2" height="4"/></svg>';
   var MASCOT_ART = '<img src="silver-heart.jpg" alt="실버 픽셀 하트 캐릭터" loading="eager" decoding="async">';
 
   function cheerLine(text) {
@@ -3277,6 +3280,85 @@
     return svg;
   }
 
+  /* 오늘 바로 시작할 양: 도래한 복습 수 + 오늘 새로 배울 수 있는 수 */
+  function todayPlan() {
+    var due = dueWords().length;
+    var left = quotaLeft();
+    var available = newCandidates().length;
+    return { due: due, left: left, available: available, fresh: Math.min(left, available) };
+  }
+
+  /* 홈 최상단 히어로: 「오늘 복습 N개 + 새 단어 M개 바로 시작」.
+     앱을 열자마자 스크롤 없이 보이고, 큰 버튼 하나로 학습을 시작한다. */
+  function todayStartCardHTML() {
+    var p = todayPlan();
+    var goal = goalState();
+    var total = p.due + p.fresh;
+    var subText = '';
+    var ctaLabel = '';
+    var ctaAttr = '';
+    var ctaGhost = false;
+    var playIcon = SVG_PLAY;
+
+    if (p.due && p.fresh) {
+      subText = '복습을 먼저 하고, 이어서 오늘 새 단어 학습으로 넘어가요.';
+      ctaLabel = '복습 ' + p.due + '개 + 새 단어 ' + p.fresh + '개 바로 시작';
+      ctaAttr = 'data-action="start-today"';
+    } else if (p.due) {
+      subText = p.left <= 0
+        ? '오늘 새 단어 목표를 채웠어요. 오늘 도래한 복습만 마무리하면 돼요.'
+        : '오늘 도래한 복습 단어만 남았어요. 끝나면 오늘 학습이 마무리돼요.';
+      ctaLabel = '오늘 복습 ' + p.due + '개 바로 시작';
+      ctaAttr = 'data-action="start-today"';
+    } else if (p.fresh) {
+      subText = '오늘 복습할 단어는 없어요. 새 단어를 외우고 바로 시험까지 봐요.';
+      ctaLabel = '오늘 새 단어 ' + p.fresh + '개 바로 시작';
+      ctaAttr = 'data-action="start-today"';
+    } else if (p.available > 0) {
+      subText = '오늘 목표 ' + goal.target + '개를 채웠어요. 조금 더 외우고 싶다면 +10개로 이어가요.';
+      ctaLabel = '＋10개 더 외우기';
+      ctaAttr = 'data-action="extra-start" data-extra="10"';
+      ctaGhost = true;
+      playIcon = SVG_SPARK;
+    } else {
+      subText = '이 레벨에서 새 단어를 모두 만났어요. 단어장에서 복습 일정을 볼 수 있어요.';
+      ctaLabel = '단어장 보기 · 복습 일정';
+      ctaAttr = 'data-action="go-list"';
+      ctaGhost = true;
+      playIcon = SVG_HEART;
+    }
+
+    var reviewMini = p.due
+      ? '<button class="ts-mini" data-action="start-review">복습만 · ' + p.due + '개</button>'
+      : '';
+    var newMini = p.fresh
+      ? '<button class="ts-mini" data-action="start-new">새 단어만 · ' + p.fresh + '개</button>'
+      : '';
+    var miniRow = (reviewMini || newMini)
+      ? '<div class="ts-mini-row">' + reviewMini + newMini + '</div>'
+      : '';
+
+    var html = '';
+    html += '<section class="ts-hero" aria-label="오늘의 학습 시작">' +
+      '<div class="ts-top">' +
+        '<span class="ts-kicker">TODAY · ' + fmtDot(todayKey()) + '</span>' +
+        '<span class="ts-badge">' + (total ? '오늘 할 일' : '오늘 완료') + '</span>' +
+      '</div>' +
+      '<div class="ts-counts">' +
+        '<div class="ts-count' + (p.due ? '' : ' zero') + '"><b>' + p.due + '</b><span>오늘 복습</span></div>' +
+        '<span class="ts-op" aria-hidden="true">+</span>' +
+        '<div class="ts-count' + (p.fresh ? '' : ' zero') + '"><b>' + p.fresh + '</b><span>새 단어</span></div>' +
+        (total ? '<span class="ts-total">오늘 ' + total + '개</span>' : '') +
+      '</div>' +
+      '<p class="ts-sub">' + esc(subText) + '</p>' +
+      '<button class="ts-cta' + (ctaGhost ? ' ghost' : '') + '" ' + ctaAttr + '>' +
+        (ctaGhost ? '' : playIcon) + '<span>' + esc(ctaLabel) + '</span>' +
+      '</button>' +
+      miniRow +
+    '</section>';
+    return html;
+  }
+
   function renderHome() {
     var t = todayKey();
     var d = daily(t);
@@ -3298,13 +3380,7 @@
     }
 
     var html = '';
-    html += '<button class="gd-hero-btn" data-action="open-guide">' +
-      '<span class="gd-hero-left">' + SVG_HEART +
-        '<span><span class="gd-hero-title">🧠 학습 원리 · 사용법</span>' +
-        '<span class="gd-hero-sub">장기기억 이론 퀴즈 · 사용법 · 복습 방식</span></span>' +
-      '</span>' +
-      '<span class="gd-hero-pill">자세히 ›</span>' +
-    '</button>';
+    html += todayStartCardHTML();
     html += '<section class="hero">' +
       '<div class="hero-body">' +
         '<p class="hero-eye">' + fmtDateLong(t) + '</p>' +
@@ -3392,6 +3468,8 @@
       '<div class="stat"><b>' + longTerm + '</b><span>장기기억 단어</span></div>' +
       '</div>';
 
+    html += '<button class="gd-link" data-action="open-guide">' + SVG_HEART +
+      ' 학습 원리 보기 · 사용법 · 장기기억 복습 방식 ›</button>';
     html += '<p class="home-note">아는 단어는 학습 화면에서 <b>「아는 단어 · 건너뛰기」</b>를 누르면 오늘 목표에서 빠지고, 그 자리는 다음 새 단어로 채워져요. ' +
       '모르는 단어 ' + target + '개가 모이면 한 번에 예문 빈칸 테스트를 봐요. ' +
       '빈칸에 들어갈 단어를 4개 보기에서 고르면 바로 채점되고 잠깐 뒤 다음 문제로 넘어가요. 틀린 단어는 오늘 복습으로 들어가 세션 끝에 최대 두 번 더 시험 쳐요(한 단어 3회까지). 3번 틀리면 1일차 복습으로 넘겨요. ' +
@@ -3518,6 +3596,37 @@
       return;
     }
     startBucketSession('today');
+  }
+
+  /* 홈 히어로의 큰 버튼: 오늘 복습 + 새 단어를 한 번에 시작한다.
+     복습이 있으면 복습부터, 끝나면 같은 흐름에서 새 단어 학습으로 이어진다. */
+  function startTodaySession() {
+    var p = todayPlan();
+    if (p.due > 0) {
+      var chain = p.fresh > 0;
+      startBucketSession('today');
+      if (!session) return false;
+      session.chainNew = chain;
+      saveSession();
+      toast(chain
+        ? ('오늘 복습 ' + p.due + '개부터 시작해요. 끝나면 새 단어 ' + p.fresh + '개로 이어져요.')
+        : ('오늘 복습 ' + p.due + '개를 시작해요.'));
+      return true;
+    }
+    if (p.fresh > 0) return startNewSession();
+    toast('오늘 할 학습을 모두 마쳤어요.');
+    return false;
+  }
+
+  /* 복습 세션을 마친 뒤 오늘 새 단어 학습으로 바로 이어 준다. */
+  function chainToNewAfterReview() {
+    if (!session || !session.chainNew) return false;
+    session.chainNew = false;
+    var p = todayPlan();
+    if (p.fresh <= 0) return false;
+    var ok = startNewSession();
+    if (ok) toast('복습을 마쳤어요. 이어서 오늘 새 단어 ' + p.fresh + '개를 볼게요.');
+    return ok;
   }
 
   function startSingleWord(id) {
@@ -4282,6 +4391,8 @@
       session.recallIndex = 0;
       session.notice = '빈칸 회상 테스트를 마쳤어요. 이어서 남은 새 단어를 볼게요.';
     } else {
+      /* 홈의 큰 버튼으로 시작한 세션이라면 복습 뒤 바로 새 단어 학습으로 잇는다. */
+      if (chainToNewAfterReview()) return;
       session.phase = 'done';
     }
     saveSession();
@@ -5494,6 +5605,7 @@
     if (name === 'delete-custom-word') { deleteCustomWord(el.getAttribute('data-word')); return; }
     if (name === 'cancel-delete-word') { openDetail(el.getAttribute('data-word')); return; }
     if (name === 'export-backup') { exportBackup(); return; }
+    if (name === 'start-today') { startTodaySession(); return; }
     if (name === 'start-new') { startNewSession(); return; }
     if (name === 'start-review') { startReviewSession(); return; }
     if (name === 'start-bucket') { startBucketSession(el.getAttribute('data-bucket')); return; }
