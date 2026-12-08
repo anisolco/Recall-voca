@@ -1900,7 +1900,8 @@
           '<span>문맥 속에서 직접 떠올려요. 기회는 <em>3번</em>, 3회 오답이면 그 단어는 <em>1일차</em>로 돌아가 다시 다져요.</span></span></div>' +
         '<div class="hw-step"><span class="hw-num">3</span><span class="hw-body">' +
           '<em class="hw-step-label">STEP 3</em><b>1·3·7·14·30일 복습</b>' +
-          '<span>복습 날짜에 맞춰 <em>5분씩</em>만 다시 꺼내 보면 장기기억 완성. 30일을 넘긴 단어는 캐릭터 도감이 열려요.</span></span></div>' +
+          '<span>복습 날짜에 맞춰 <em>5분씩</em>만 다시 꺼내 보면 장기기억 완성. 30일을 넘긴 단어는 캐릭터 도감이 열려요. ' +
+          '<em>1일차(1회) 복습</em>은 <em>뜻을 보고 영어 단어를 고르는</em> 문제로, 3·7·14·30일차는 예문 빈칸으로 나와요.</span></span></div>' +
       '</div>' +
       '<p class="gd-p" style="margin-top:10px;">아는 단어는 <b>「아는 단어 · 건너뛰기」</b>로 빼면 오늘 목표에서 빠져요. ' +
       '복습 알림은 <b>설정</b>에서 시간을 정할 수 있어요.</p>' +
@@ -2760,6 +2761,12 @@
     if (!s) return s;
     if (Object.prototype.toString.call(s.recallRounds) !== '[object Array]') s.recallRounds = [];
     while (s.recallRounds.length < s.recallQueue.length) s.recallRounds.push(0);
+    /* 문제 유형(뜻 → 영어 / 예문 빈칸). 예전 세션에는 없으니 단어 기록에서 채운다. */
+    if (Object.prototype.toString.call(s.recallModes) !== '[object Array]') s.recallModes = [];
+    for (var mi = 0; mi < s.recallQueue.length; mi++) {
+      if (s.recallModes[mi] !== 'm2w' && s.recallModes[mi] !== 'ex') s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
+    }
+    if (s.recallModes.length > s.recallQueue.length) s.recallModes.length = s.recallQueue.length;
     /* 저장된 세션이 3회 제한을 넘긴 회차를 들고 있으면 마지막 시도로 읽는다. */
     for (var ri = 0; ri < s.recallRounds.length; ri++) {
       var rv = s.recallRounds[ri];
@@ -3515,6 +3522,7 @@
     session.phase = 'recall';
     session.recallQueue = ids.slice();
     session.recallRounds = roundsFor(ids.length);
+    session.recallModes = modesFor(ids);
     session.recallIndex = 0;
     session.options = null;
     session.picked = null;
@@ -3607,7 +3615,7 @@
     shuffleIds(ids);
     session = {
       kind: 'review', phase: 'recall', queue: ids.slice(), learnIndex: -1,
-      recallQueue: ids.slice(), recallRounds: roundsFor(ids.length), recallIndex: 0, graded: 0, correct: 0,
+      recallQueue: ids.slice(), recallRounds: roundsFor(ids.length), recallModes: modesFor(ids), recallIndex: 0, graded: 0, correct: 0,
       retestAttempts: 0, seen: {}, nextStageIds: [], wrongIds: [], lastRequeued: false, lastFinal: false,
       sid: ++sessionSeq,
       options: null, picked: null, result: null, checked: false, saved: false, notice: ''
@@ -3671,7 +3679,7 @@
     resetWrongReview();
     session = {
       kind: 'review', phase: 'recall', queue: [id], learnIndex: -1,
-      recallQueue: [id], recallRounds: [0], recallIndex: 0, graded: 0, correct: 0,
+      recallQueue: [id], recallRounds: [0], recallModes: modesFor([id]), recallIndex: 0, graded: 0, correct: 0,
       retestAttempts: 0, seen: {}, nextStageIds: [], wrongIds: [], lastRequeued: false, lastFinal: false,
       sid: ++sessionSeq,
       options: null, picked: null, result: null, checked: false, saved: false, notice: ''
@@ -3972,6 +3980,70 @@
     return shuffleIds(ids);
   }
 
+  /* ── 1회(1일차) 복습은 「뜻 → 영어」 선택형으로 낸다 ─────────
+     기억 단계가 step 1인 단어만 해당한다. 새 단어 학습, 0일(오늘 다시),
+     3·7·14·30일차 복습은 기존처럼 예문 빈칸으로 낸다. */
+  function isFirstReviewStep(p) {
+    return !!p && p.skipped !== true && stepOf(p) === 1;
+  }
+
+  /* 이 단어를 지금 어떤 유형으로 낼지: 'm2w'(뜻 → 영어) 또는 'ex'(예문 빈칸).
+     예문이 없거나 예문에 단어가 없는 내 단어는 기존 「뜻 맞추기」로 나가므로 'ex'. */
+  function questionModeFor(id) {
+    var w = WORD_MAP[id];
+    if (!w) return 'ex';
+    if (!exampleHasWord(w)) return 'ex';
+    return isFirstReviewStep(progress[id]) ? 'm2w' : 'ex';
+  }
+  function modesFor(ids) {
+    var out = [];
+    for (var i = 0; i < ids.length; i++) out.push(questionModeFor(ids[i]));
+    return out;
+  }
+  /* 세션에 적힌 유형을 읽는다. 적힌 값이 없으면(예전 세션) 지금 기록으로 정한다. */
+  function modeAt(s, i) {
+    if (!s || !s.recallQueue) return 'ex';
+    var modes = s.recallModes;
+    if (Object.prototype.toString.call(modes) === '[object Array]' && typeof modes[i] === 'string') {
+      return modes[i] === 'm2w' ? 'm2w' : 'ex';
+    }
+    return questionModeFor(s.recallQueue[i]);
+  }
+
+  /* 뜻 → 영어 보기 3개: 같은 품사 · 비슷한 레벨의 다른 단어.
+     정답 단어와 뜻이 겹치는 단어(동의어·같은 뜻)는 정답이 둘이 되므로 뺀다. */
+  function wordOptionsFor(w) {
+    var used = {};
+    used[ltMeaningKey(w.meaning)] = 1;
+    var buckets = [[], [], [], []];
+    for (var i = 0; i < WORDS.length; i++) {
+      var d = WORDS[i];
+      if (!d || d.id === w.id || d.word === w.word) continue;
+      if (w.synonyms.indexOf(d.word) >= 0 || d.synonyms.indexOf(w.word) >= 0) continue;
+      var mk = ltMeaningKey(d.meaning);
+      if (!mk || used[mk]) continue;
+      var gap = levelGap(d, w);
+      var score = samePos(d, w) ? (gap <= 1 ? 0 : 1) : (gap <= 1 ? 2 : 3);
+      buckets[score].push(d.id);
+    }
+    var picks = [];
+    for (var b = 0; b < buckets.length && picks.length < 3; b++) {
+      shuffleIds(buckets[b]);
+      for (var k = 0; k < buckets[b].length && picks.length < 3; k++) {
+        var cid = buckets[b][k];
+        var cw = WORD_MAP[cid];
+        if (!cw) continue;
+        var ck = ltMeaningKey(cw.meaning);
+        if (!ck || used[ck]) continue;      /* 앞서 고른 보기와 뜻이 겹치면 건너뛴다 */
+        used[ck] = 1;
+        picks.push(cid);
+      }
+    }
+    var ids = [w.id];
+    for (var p = 0; p < picks.length; p++) ids.push(picks[p]);
+    return shuffleIds(ids);
+  }
+
   function recallHTML() {
     var id = session.recallQueue[session.recallIndex];
     var w = WORD_MAP[id];
@@ -3988,16 +4060,20 @@
     var wrong = (session.result === 'wrong');
     /* 예문이 없거나 예문에 단어가 없는 내 단어는 「뜻 맞추기」 문제로 낸다. */
     var meaningQuiz = !exampleHasWord(w);
+    /* 1회(1일차) 복습 단어는 뜻을 보여 주고 영어 단어를 고르게 한다. */
+    var m2w = !meaningQuiz && modeAt(session, session.recallIndex) === 'm2w';
     var opts = session.options;
     if (Object.prototype.toString.call(opts) !== '[object Array]' || opts.length < 4) {
-      opts = meaningQuiz ? meaningOptionsFor(w) : optionsFor(w);
+      opts = meaningQuiz ? meaningOptionsFor(w) : (m2w ? wordOptionsFor(w) : optionsFor(w));
       session.options = opts;
       saveSession();
     }
 
     var sub = (session.recallIndex + 1) + ' / ' + total + ' · ';
-    sub += isRetest ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개')
-      : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요' : '빈칸에 들어갈 단어를 고르세요');
+    sub += isRetest
+      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개' + (m2w ? ' · 뜻 → 영어' : ''))
+      : (m2w ? '뜻을 보고 올바른 영어 단어를 고르세요'
+        : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요' : '빈칸에 들어갈 단어를 고르세요'));
 
     var html = '';
     html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
@@ -4009,18 +4085,26 @@
       html += '<div class="retest-banner"><b>' + attemptTag + '</b>' +
         (finalAttempt
           ? '마지막 시험이에요. 이번에도 틀리면 1일차 복습으로 넘어가요.'
-          : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?') +
+          : (m2w ? '방금 틀린 단어예요. 이번엔 뜻에 맞는 영어 단어를 골라 볼까요?'
+            : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?')) +
         '<span>남은 재시험 ' + retestLeft + '개</span></div>';
     }
     html += '<section class="card learn-card quiz' + (checked ? ' skippable' : '') + '"' +
       (checked ? ' data-action="skip-wait"' : '') + '>' +
       '<div class="learn-top"><span class="badges">' + SVG_HEART +
       (isRetest ? '<span class="badge retest">' + attemptTag + '</span>' : '') +
+      (m2w ? '<span class="badge rev1">1회 복습</span>' : '') +
       '<span class="badge">' + w.levelEn + '</span>' + gradeTag(w.level) + '</span>' +
       '<span class="count">' + (session.recallIndex + 1) + ' / ' + total + '</span></div>' +
-      '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
-        (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked)) + '</p>' +
-      '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(w.exampleKo)) + '</p>' +
+      (m2w && !checked
+        ? '<div class="quiz-mean">' +
+            (w.pos ? '<span class="pos-badge">' + esc(w.pos) + '</span>' : '') +
+            '<p class="mean-text">' + esc(w.meaning) + '</p>' +
+          '</div>' +
+          '<p class="quiz-ko">이 뜻을 가진 영어 단어를 고르세요</p>'
+        : '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
+            (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked)) + '</p>' +
+          '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(w.exampleKo)) + '</p>') +
       '<div class="opts">';
 
     for (var i = 0; i < opts.length; i++) {
@@ -4056,7 +4140,9 @@
           '<span>정답은 <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + why + '</span></div>';
       } else {
         html += '<div class="fb ok"><span aria-hidden="true">✓</span>' +
-          '<span>정답 · <b>' + esc(w.meaning) + '</b>' +
+          '<span>' + (m2w
+            ? '정답 · <b class="fb-word">' + esc(w.word) + '</b> <span class="fb-mean">' + esc(w.meaning) + '</span>'
+            : '정답 · <b>' + esc(w.meaning) + '</b>') +
           (nextLabel ? ' · 다음 복습 ' + esc(nextLabel) : '') + '</span></div>';
       }
       /* 완성된 예문을 다시 들으며 밑줄 따라 읽기 */
@@ -4394,8 +4480,12 @@
        3회차 오답은 큐에서 빼고 1일차 복습으로 넘긴다. */
     var requeue = (missed || grade === 'again') && !finalMiss;
     if (requeue) {
+      /* 재시험도 같은 유형으로 낸다 — 1회 복습(뜻 → 영어) 단어는 재시험도 뜻 → 영어. */
+      var keepMode = modeAt(session, session.recallIndex);
       session.recallQueue.push(id);
       session.recallRounds.push(round + 1);
+      if (Object.prototype.toString.call(session.recallModes) !== '[object Array]') session.recallModes = [];
+      session.recallModes.push(keepMode);
     }
     if (finalMiss) {
       if (Object.prototype.toString.call(session.nextStageIds) !== '[object Array]') session.nextStageIds = [];
@@ -5513,7 +5603,11 @@
   var tt = { key: '', total: 0, left: 0, running: false, last: 0, timer: null };
 
   function ttOn() { return settings.rpgTimer !== false; }
-  function ttTotalMs() { return (settings.autoSpeak ? TT_TTS_SEC : TT_BASE_SEC) * 1000; }
+  /* 읽을 예문이 없는 문제(1회 복습 · 뜻 → 영어)는 자동재생이 켜져 있어도 기본 12초. */
+  function ttTotalMs() {
+    var readsSentence = !(session && session.phase === 'recall' && modeAt(session, session.recallIndex) === 'm2w');
+    return (settings.autoSpeak && readsSentence ? TT_TTS_SEC : TT_BASE_SEC) * 1000;
+  }
   function ttNow() {
     return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
   }
