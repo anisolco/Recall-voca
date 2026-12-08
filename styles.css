@@ -784,6 +784,8 @@
   /* 자동재생 · 효과음 칩 한 줄 */
   .chip-row{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:-4px 0 12px; min-width:0;}
   .chip-row .auto-chip{margin:0;}
+  /* 스위치가 있는 설정 줄은 폭을 꽉 채워 스위치가 글자 위에 겹치지 않게 한다 */
+  .setting-row[aria-pressed]{width:100%;}
   .quiz-mean{margin-top:14px; position:relative; z-index:1;}
   .pos-badge{
     display:inline-block; font-size:10px; font-weight:800; letter-spacing:.06em;
