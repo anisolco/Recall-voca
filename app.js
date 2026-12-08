@@ -1091,6 +1091,14 @@
       unlockedMasterLevel: 1,
       equippedCharId: '',
       introSeen: false,
+      /* 몬스터 보스전 RPG — EXP·코인·처치 기록은 설정과 함께 저장한다(새 저장 키를 만들지 않는다). */
+      rpgExp: 0,
+      rpgCoins: 0,
+      rpgKills: 0,
+      rpgBossKills: 0,
+      rpgBestCombo: 0,
+      rpgDex: {},
+      rpgFx: true,
       settingsRev: 0
     };
     if (saved && typeof saved === 'object') {
@@ -1113,6 +1121,16 @@
       if (typeof saved.equippedCharId === 'string') settings.equippedCharId = saved.equippedCharId;
       /* 학습 원리(인트로)를 이미 본 사용자인지. 저장값이 있을 때만 읽는다. */
       if (typeof saved.introSeen === 'boolean') settings.introSeen = saved.introSeen;
+      /* RPG 진행 — 없던 저장값(구버전)은 0/기본값으로 읽는다. */
+      if (typeof saved.rpgExp === 'number' && saved.rpgExp >= 0) settings.rpgExp = Math.round(saved.rpgExp);
+      if (typeof saved.rpgCoins === 'number' && saved.rpgCoins >= 0) settings.rpgCoins = Math.round(saved.rpgCoins);
+      if (typeof saved.rpgKills === 'number' && saved.rpgKills >= 0) settings.rpgKills = Math.round(saved.rpgKills);
+      if (typeof saved.rpgBossKills === 'number' && saved.rpgBossKills >= 0) settings.rpgBossKills = Math.round(saved.rpgBossKills);
+      if (typeof saved.rpgBestCombo === 'number' && saved.rpgBestCombo >= 0) settings.rpgBestCombo = Math.round(saved.rpgBestCombo);
+      if (saved.rpgDex && typeof saved.rpgDex === 'object' && Object.prototype.toString.call(saved.rpgDex) !== '[object Array]') {
+        settings.rpgDex = saved.rpgDex;
+      }
+      if (typeof saved.rpgFx === 'boolean') settings.rpgFx = saved.rpgFx;
       if (typeof saved.settingsRev === 'number') settings.settingsRev = saved.settingsRev;
     }
     /* 개편 전에 저장된 기본값(10개)은 새 기본값 20개로 읽는다. 페이지 로드 때는 저장하지 않는다. */
@@ -2663,6 +2681,12 @@
     autoNext.pending = true;
     autoNext.correct = !missed;
     var minMs = missed ? AUTO_WRONG : AUTO_MIN_CORRECT;
+    var rb = session ? session.rpg : null;
+    if (rb && !missed) {
+      if (rb.levelUp) minMs = Math.max(minMs, 1700);
+      else if (rb.last === 'kill') minMs = Math.max(minMs, 1450);
+      else if (rb.last === 'crit') minMs = Math.max(minMs, 850);
+    }
     var maxMs = AUTO_READ_MAX;
     autoNext.timer = setTimeout(function () {
       autoNext.timer = null;
@@ -3397,6 +3421,7 @@
       '<button class="notify-chip" data-action="open-time" data-return="home">' + SVG_BELL + ' 매일 ' +
         fmtTime12(reviewTime()) + ' 알림<i>변경</i></button>' +
       '</section>';
+    html += rpgMiniHTML();
     html += trialStripHTML();
     html += masterCardHTML();
     html += '<div class="chip-scroll">' + levelChips() + '</div>';
@@ -3968,6 +3993,8 @@
     var html = '';
     html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
     html += autoChipHTML();
+    html += rpgArenaHTML();
+    html += rpgFlashHTML();
     if (isRetest) {
       html += '<div class="retest-banner"><b>' + attemptTag + '</b>' +
         (finalAttempt
@@ -4076,6 +4103,7 @@
       '<div class="stat"><b>' + due + '</b><span>남은 복습</span></div>' +
       '<div class="stat"><b>' + goal.done + '</b><span>오늘 신규' + (goal.extra ? ' (+' + goal.extra + ' 추가)' : '') + '</span></div>' +
       '</div>' +
+      rpgDoneHTML() +
       masterFlashBannerHTML() +
       (moved.length ? movedWordsHTML(moved) : '') +
       (moved.length
@@ -4298,6 +4326,8 @@
     var attempt = attemptNo(round);
     var finalMiss = false;
     var missed = (session.result === 'wrong');
+    /* 전투: 정답이면 공격, 오답이면 반격. 학습 저장 로직은 그대로 둔다. */
+    rpgOnAnswer(missed);
     var prev = progress[id] || null;
 
     /* 이번 시험에서 한 번이라도 틀린 단어는 재시험에서 맞혀도 오답 노트에 남긴다. */
@@ -4375,6 +4405,7 @@
 
   function advanceRecall(grade, isRetest, requeue) {
     cancelAutoNext();
+    if (session && session.rpg) { session.rpg.last = ''; session.rpg.banner = ''; session.rpg.dmg = 0; }
     var passedNow = !!(grade && grade !== 'again');
     var wasFinal = !!session.lastFinal;
     session.lastFinal = false;
@@ -4398,6 +4429,7 @@
       /* 홈의 큰 버튼으로 시작한 세션이라면 복습 뒤 바로 새 단어 학습으로 잇는다. */
       if (chainToNewAfterReview()) return;
       session.phase = 'done';
+      rpgSessionBonus();
     }
     saveSession();
     renderLearn();
@@ -4880,7 +4912,548 @@
       '<div class="tl"><b>' + weekRange + '</b><span>이번 주</span></div>' +
       '</div></section>';
 
+    html += rpgStatsHTML();
+
     document.getElementById('view-stats').innerHTML = html;
+  }
+
+  /* ═══════════════ 9-c. 몬스터 보스전 RPG ═══════════════
+     회상 테스트를 「단어 몬스터와의 배틀」로 바꾼다. 학습·복습 저장 로직은 건드리지 않고
+     정답/오답 이벤트에 전투 상태(콤보·EXP·코인·처치)만 얹는다. */
+
+  /* EXP로 오르는 모험가 레벨. 30일 복습으로 열리는 마스터 캐릭터 레벨(1~6)과는 별개다. */
+  var RPG_TITLES = [
+    { lv:1, name:'수습 기사',       need:0 },
+    { lv:2, name:'단어 탐험가',     need:100 },
+    { lv:3, name:'기억 수호자',     need:280 },
+    { lv:4, name:'어원 연금술사',   need:560 },
+    { lv:5, name:'몬스터 사냥꾼',   need:980 },
+    { lv:6, name:'어휘 기사단장',   need:1560 },
+    { lv:7, name:'전설의 단어왕',   need:2320 },
+    { lv:8, name:'무한기억의 군주', need:3300 }
+  ];
+  var RPG_HIT = 35;            /* 정답 1회 기본 데미지 */
+  var RPG_HEART_MAX = 3;       /* 내 하트 HP */
+
+  var RPG_MONSTERS = {
+    slime:  { key:'slime',  name:'망각 슬라임',   hits:2, exp:14, coin:3 },
+    goblin: { key:'goblin', name:'흐림 고블린',   hits:2, exp:16, coin:4 },
+    bat:    { key:'bat',    name:'스펠링 박쥐',   hits:2, exp:18, coin:4 },
+    golem:  { key:'golem',  name:'숙어 골렘',     hits:3, exp:24, coin:6 },
+    dragon: { key:'dragon', name:'망각 드래곤',   hits:2, exp:55, coin:18, boss:true },
+    knight: { key:'knight', name:'30일 암흑기사', hits:2, exp:70, coin:24, boss:true }
+  };
+  var RPG_ORDER = ['slime', 'goblin', 'bat', 'golem'];
+
+  /* 16×16(보스 18×18) 도트 — 글자 하나가 1픽셀이다. */
+  var RPG_ART = {
+    slime: [
+      '................', '................', '.....oooooo.....', '...ooaaaaaaoo...',
+      '..oaaaaaaaaaao..', '.oaaaaaaaaaaaao.', 'oaaaywaaaaywaaao', 'oaaaweaaaaweaaao',
+      'obbbbbbbbbbbbbbo', 'obbpbbebbebbpbbo', 'obbbbbbeebbbbbbo', 'obbbbbbbbbbbbbbo',
+      'obbbbbbbbbbbbbbo', '.occcccccccccco.', '.occocoooococco.', '..oo.o....o.oo..'
+    ],
+    goblin: [
+      '................', '...o........o...', '..oyo......oyo..', '..oyyooooooyyo..',
+      '.oooaaaaaaaaooo.', 'obbaaaaaaaaaabbo', '.obaaweaaaweabo.', '..oaawabbawaao..',
+      '..oapaabaaapao..', '..oaaaeeeeaaao..', '.oaoaaaaaaaaoao.', 'ocaoaaaaaaaaoaco',
+      '.oo.oaaaaaao.oo.', '....occoocco....', '.....oo..oo.....', '................'
+    ],
+    bat: [
+      '................', '......o..o......', '.....oaooao.....', '...oooaooaooo...',
+      '..obaobbbboabo..', '.obaaobbbboaabo.', 'obaaaowbbwoaaabo', 'obaaaoebbeoaaabo',
+      'baaaaobbbboaaaab', 'accaoobeebooacca', 'oooo.obwwbo.oooo', '......occo......',
+      '.......oo.......', '................', '................', '................'
+    ],
+    golem: [
+      '................', '.....oooooo.....', '....oaaaaaao....', '...ooaewweaoo...',
+      '..oaaaaaaaaaao..', '.oaaaaaaaaaaaao.', '.oboaaeeeeaaobo.', '.obpaaaaaaaaobo.',
+      '.oboaaaacaaaobo.', '.oboaaaaccaaobo.', '.oboaaaccaaapbo.', '.oboapaacaaaobo.',
+      '.obooaaaaapoobo.', 'occcoccooccoccco', '.ooooccooccoooo.', '.....oo..oo.....'
+    ],
+    dragon: [
+      '..................', '....o........o....', '...oyooooooooyo...', '....oyaaaaaayo....',
+      '.ooooaaaaaaaaoooo.', 'obbbaaweaaewaabbbo', 'obbbaaaaaaaaaabbbo', 'obbbaaaaaaaaaabbbo',
+      'obbbaaaaeeaaaabbbo', '.occcowaaaawoccco.', '.occcccccccccccco.', '..oaaaaaaaaaaaaao.',
+      '...oaaaaaaaaaao...', '...oaaaaaaaaaao...', '...occcoooccco....', '....oo......oo....',
+      '..................', '..................'
+    ],
+    knight: [
+      '..................', '....o........o....', '...oyo......oyo...', '...oyyo....oyyo...',
+      '..oooooooooooooo..', '.oaaaaaaaaaaaaao.', '.oaaaaaaaaaaaaao.', '.occwwccwwcccco...',
+      '.occewccwwescco...', '.oaaaaaaaaaaaaao.', '.oaaaayyaaaaaao...', '.oaaaayyaaaaaao...',
+      'ooaaaaaaaaaaaaaaoo', 'obbbbbbbbbbbbbbbo.', 'occccccccccccccco.', '.ooo..oooo..oooo..',
+      '..................', '..................'
+    ]
+  };
+  var RPG_PAL = {
+    slime:  { o:'#16253A', a:'#B7E8A2', b:'#86CF74', c:'#4F9B55', w:'#FFFFFF', e:'#1B2A3D', p:'#F0A0BA', y:'#EFFFF2' },
+    goblin: { o:'#221735', a:'#C1A6EA', b:'#9878CB', c:'#6B4C9C', w:'#FFFFFF', e:'#20142F', p:'#F0A0C0', y:'#F6E4B0' },
+    bat:    { o:'#171029', a:'#9481EE', b:'#54449A', c:'#463A8C', w:'#FFFFFF', e:'#171029', p:'#FFDA74', y:'#CFC0FF' },
+    golem:  { o:'#1B2432', a:'#C2CDDB', b:'#9AA8BB', c:'#6B7A8D', w:'#FFFFFF', e:'#16202F', p:'#7CBF77', y:'#EAF2FB' },
+    dragon: { o:'#2A0F16', a:'#EF7B70', b:'#C64A47', c:'#8C2C39', w:'#FFFFFF', e:'#2A0F16', p:'#FFD45E', y:'#FFE3A3' },
+    knight: { o:'#0C101A', a:'#616C8C', b:'#3F4864', c:'#262D44', w:'#F0E6FF', e:'#B78CF5', p:'#7A5AC8', y:'#CBB0FF' }
+  };
+  var RPG_SVG_CACHE = {};
+
+  function rpgMonsterSVG(key) {
+    if (RPG_SVG_CACHE[key]) return RPG_SVG_CACHE[key];
+    var art = RPG_ART[key] || RPG_ART.slime;
+    var pal = RPG_PAL[key] || RPG_PAL.slime;
+    var out = '';
+    for (var y = 0; y < art.length; y++) {
+      var row = art[y], x = 0;
+      while (x < row.length) {
+        var ch = row.charAt(x);
+        if (!pal[ch]) { x += 1; continue; }
+        var run = 1;
+        while (x + run < row.length && row.charAt(x + run) === ch) run += 1;
+        out += '<rect x="' + x + '" y="' + y + '" width="' + run + '" height="1" fill="' + pal[ch] + '"/>';
+        x += run;
+      }
+    }
+    var svg = '<svg viewBox="0 0 ' + art[0].length + ' ' + art.length +
+      '" shape-rendering="crispEdges" aria-hidden="true" focusable="false">' + out + '</svg>';
+    RPG_SVG_CACHE[key] = svg;
+    return svg;
+  }
+
+  /* ── 레벨·기록 ─────────────────────────────── */
+
+  function rpgSaveFx() { saveSettings(); }
+
+  function rpgExp() {
+    var n = settings.rpgExp;
+    return (typeof n === 'number' && n > 0) ? Math.round(n) : 0;
+  }
+  function rpgLevelIdx(exp) {
+    var v = (typeof exp === 'number' && exp > 0) ? exp : 0;
+    var idx = 0;
+    for (var i = 0; i < RPG_TITLES.length; i++) { if (v >= RPG_TITLES[i].need) idx = i; }
+    return idx;
+  }
+  function rpgInfo() {
+    var exp = rpgExp();
+    var idx = rpgLevelIdx(exp);
+    var cur = RPG_TITLES[idx];
+    var next = RPG_TITLES[idx + 1] || null;
+    var pct = next ? Math.round((exp - cur.need) / (next.need - cur.need) * 100) : 100;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return { exp: exp, idx: idx, lv: cur.lv, name: cur.name, next: next, pct: pct,
+      left: next ? Math.max(0, next.need - exp) : 0, max: !next };
+  }
+  function rpgDeck() {
+    var d = settings.rpgDex;
+    return (d && typeof d === 'object' && Object.prototype.toString.call(d) !== '[object Array]') ? d : {};
+  }
+  function rpgKillsOf(key) {
+    var n = rpgDeck()[key];
+    return (typeof n === 'number' && n > 0) ? Math.round(n) : 0;
+  }
+  function rpgTotalKills() {
+    var d = rpgDeck(), n = 0;
+    for (var k in d) { if (Object.prototype.hasOwnProperty.call(d, k) && typeof d[k] === 'number') n += d[k]; }
+    return n;
+  }
+  function rpgNum(n) {
+    n = (typeof n === 'number' && isFinite(n)) ? Math.round(n) : 0;
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  /* EXP를 더하고 레벨이 올랐으면 새 레벨 번호를 돌려준다. 저장은 호출한 쪽에서 한 번. */
+  function rpgAddExp(n) {
+    var before = rpgLevelIdx(rpgExp());
+    settings.rpgExp = rpgExp() + Math.max(0, Math.round(n));
+    var after = rpgLevelIdx(settings.rpgExp);
+    return after > before ? after + 1 : 0;
+  }
+
+  /* ── 세션 전투 상태 ─────────────────────────── */
+
+  function rpgNewBattle() {
+    return { q: -1, mon: null, hp: RPG_HEART_MAX, maxhp: RPG_HEART_MAX, combo: 0, peakCombo: 0,
+      kills: 0, bossKills: 0, exp: 0, coins: 0, last: '', dmg: 0, mult: 1, levelUp: 0,
+      revived: 0, banner: '' };
+  }
+
+  function rpgBattle() {
+    if (!session) return null;
+    var b = session.rpg;
+    if (!b || typeof b !== 'object') { b = rpgNewBattle(); session.rpg = b; }
+    if (typeof b.hp !== 'number' || b.hp < 0 || b.hp > RPG_HEART_MAX) b.hp = RPG_HEART_MAX;
+    if (typeof b.maxhp !== 'number' || b.maxhp < 1) b.maxhp = RPG_HEART_MAX;
+    if (typeof b.combo !== 'number' || b.combo < 0) b.combo = 0;
+    if (typeof b.peakCombo !== 'number' || b.peakCombo < 0) b.peakCombo = 0;
+    if (typeof b.kills !== 'number') b.kills = 0;
+    if (typeof b.bossKills !== 'number') b.bossKills = 0;
+    if (typeof b.exp !== 'number') b.exp = 0;
+    if (typeof b.coins !== 'number') b.coins = 0;
+    if (typeof b.last !== 'string') b.last = '';
+    if (typeof b.banner !== 'string') b.banner = '';
+    if (typeof b.mult !== 'number' || b.mult < 1) b.mult = 1;
+    if (!b.mon || typeof b.mon !== 'object' || typeof b.mon.hp !== 'number' ||
+        typeof b.mon.max !== 'number' || !b.mon.max) b.mon = null;
+    return b;
+  }
+
+  function rpgQuestion() {
+    if (!session || !session.recallQueue) return null;
+    var q = session.recallIndex;
+    var id = session.recallQueue[q];
+    var w = id ? WORD_MAP[id] : null;
+    if (!w) return null;
+    var p = progress[w.id] || null;
+    var round = (session.recallRounds && session.recallRounds[q]) || 0;
+    var total = session.recallQueue.length;
+    return { id: id, word: w, step: p ? stepOf(p) : 0, round: round, total: total, last: (q >= total - 1) };
+  }
+
+  function rpgSpawn(key, hits, banner) {
+    var b = rpgBattle();
+    var m = RPG_MONSTERS[key] || RPG_MONSTERS.slime;
+    var h = (typeof hits === 'number' && hits > 0) ? hits : m.hits;
+    b.mon = { key: key, name: m.name, boss: !!m.boss, hp: h * RPG_HIT, max: h * RPG_HIT };
+    b.q = session.recallIndex;
+    b.banner = banner || '';
+  }
+
+  /* 지금 문제에 맞는 몬스터를 보장한다.
+     - 재시험(오답) 문제 → 보스(망각 드래곤 / 14·30일 단어는 30일 암흑기사)
+     - 세션 마지막 문제 → 마무리 보스
+     - 그 밖에는 일반 몬스터가 2~3대 버티고, 죽으면 다음 몬스터가 나온다. */
+  function rpgEnsureMonster() {
+    var b = rpgBattle();
+    if (!b) return;
+    /* 처치 연출 중에는 쓰러진 몬스터를 그대로 보여 준다. 다음 문제에서 새 몬스터가 나온다. */
+    if (b.last === 'kill') return;
+    var qi = rpgQuestion();
+    if (!qi) return;
+    var bossKey = (qi.round > 0 || qi.last) ? (qi.step >= 4 ? 'knight' : 'dragon') : '';
+    var bossHits = qi.last ? 1 : 2;
+    if (b.mon && b.mon.hp > 0) {
+      if (bossKey && !b.mon.boss) rpgSpawn(bossKey, bossHits, 'boss');
+      return;
+    }
+    if (bossKey) { rpgSpawn(bossKey, bossHits, 'boss'); return; }
+    var key = RPG_ORDER[(b.kills + session.recallIndex) % RPG_ORDER.length];
+    rpgSpawn(key, 0, 'new');
+  }
+
+  /* 정답/오답 순간의 전투 처리 — 저장은 applyGrade가 한다. */
+  function rpgOnAnswer(missed) {
+    var b = rpgBattle();
+    if (!b) return;
+    rpgEnsureMonster();
+    b.healed = false;
+    var expGain = 0;
+    if (missed) {
+      b.combo = 0; b.mult = 1; b.dmg = 0;
+      b.hp -= 1;
+      if (b.hp <= 0) {
+        b.hp = b.maxhp;
+        b.last = 'revive';
+        b.revived = (b.revived || 0) + 1;
+      } else {
+        b.last = 'miss';
+      }
+      return;
+    }
+    b.combo += 1;
+    if (b.combo > b.peakCombo) b.peakCombo = b.combo;
+    if (b.combo > (typeof settings.rpgBestCombo === 'number' ? settings.rpgBestCombo : 0)) {
+      settings.rpgBestCombo = b.combo;
+    }
+    var mult = b.combo >= 6 ? 3 : (b.combo >= 3 ? 2 : 1);
+    b.mult = mult;
+    b.dmg = RPG_HIT * mult;
+    b.last = mult > 1 ? 'crit' : 'hit';
+    if (b.mon) b.mon.hp = Math.max(0, b.mon.hp - b.dmg);
+    expGain = mult > 1 ? 12 : 8;
+    b.exp += expGain;
+    var lvUp = rpgAddExp(expGain);
+    if (b.mon && b.mon.hp <= 0) {
+      var mk = b.mon.key;
+      var m = RPG_MONSTERS[mk] || RPG_MONSTERS.slime;
+      b.last = 'kill';
+      b.kills += 1;
+      b.exp += m.exp;
+      b.coins += m.coin;
+      settings.rpgCoins = (typeof settings.rpgCoins === 'number' ? settings.rpgCoins : 0) + m.coin;
+      var lvKill = rpgAddExp(m.exp);
+      if (lvKill) lvUp = lvKill;
+      settings.rpgKills = (typeof settings.rpgKills === 'number' ? settings.rpgKills : 0) + 1;
+      if (m.boss) settings.rpgBossKills = (typeof settings.rpgBossKills === 'number' ? settings.rpgBossKills : 0) + 1;
+      if (m.boss) b.bossKills += 1;
+      if (!settings.rpgDex || typeof settings.rpgDex !== 'object') settings.rpgDex = {};
+      settings.rpgDex[mk] = rpgKillsOf(mk) + 1;
+      if (b.hp < b.maxhp) { b.hp += 1; b.healed = true; }   /* 몬스터를 쓰러뜨리면 하트 1칸 회복 */
+    }
+    if (lvUp) b.levelUp = lvUp;
+    saveSettings();
+  }
+
+  /* 세션을 끝까지 마쳤을 때 보너스 EXP */
+  function rpgSessionBonus() {
+    if (!session || session.phase !== 'done' || session.rpgBonus) return;
+    var b = rpgBattle();
+    if (!b) return;
+    session.rpgBonus = true;
+    if (!b.kills && !b.exp) return;    /* 아무 문제도 풀지 않은 세션은 제외 */
+    var gain = 25 + b.kills * 2;
+    var lv = rpgAddExp(gain);
+    b.exp += gain;
+    if (lv) b.levelUp = lv;
+    saveSettings();
+  }
+
+  /* ── 화면 ─────────────────────────────────── */
+
+  function rpgHeartsHTML(hp) {
+    var s = '';
+    for (var i = 0; i < RPG_HEART_MAX; i++) {
+      s += '<i class="ar-heart' + (i < hp ? ' on' : '') + '"></i>';
+    }
+    return s;
+  }
+
+  function rpgHeartsText(hp) {
+    var s = '';
+    for (var i = 0; i < RPG_HEART_MAX; i++) s += (i < hp ? '♥' : '♡');
+    return s;
+  }
+
+  function rpgComboChip(b) {
+    if (!b.combo) return '<span class="ar-combo">READY</span>';
+    return '<span class="ar-combo' + (b.combo >= 3 ? ' hot' : '') + '">COMBO ' + b.combo + '</span>';
+  }
+
+  function rpgArenaHTML() {
+    if (!session || session.phase !== 'recall') return '';
+    var b = rpgBattle();
+    if (!b) return '';
+    rpgEnsureMonster();
+    var lv = rpgInfo();
+    var eq = equippedMaster();
+    var m = b.mon || { key:'slime', name:'망각 슬라임', hp:RPG_HIT, max:RPG_HIT, boss:false };
+    var pct = Math.max(0, Math.min(100, Math.round(m.hp / (m.max || 1) * 100)));
+    var fx = settings.rpgFx !== false;
+
+    if (!fx) {
+      return '<section class="arena-lite" aria-label="몬스터 배틀 상태">' +
+        '<span class="al-lv">Lv.' + lv.lv + '</span>' +
+        '<span class="al-foe">' + esc(m.name) + (m.boss ? ' · BOSS' : '') + '</span>' +
+        '<span class="al-bar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="al-hp">' + rpgHeartsText(b.hp) + '</span>' +
+        '<button class="al-fx" data-action="toggle-rpg" aria-label="배틀 연출 켜기">연출 OFF</button>' +
+        '</section>';
+    }
+
+    var cls = 'arena' + (m.boss ? ' boss' : '') + (b.last ? ' ar-' + b.last : '');
+    var html = '<section class="' + cls + '" aria-label="몬스터 배틀 · ' + esc(m.name) + ' 체력 ' + pct + '%">';
+    html += '<div class="ar-top">' +
+      '<span class="ar-kicker">BATTLE <b>WAVE ' + (b.kills + 1) + '</b></span>' +
+      rpgComboChip(b) +
+      '<button class="ar-fx" data-action="toggle-rpg" aria-label="배틀 연출 끄기">연출 ON</button>' +
+      '</div>';
+    html += '<div class="ar-field">';
+    html += '<div class="ar-side me">' +
+      '<span class="ar-art me-art" data-char="' + eq.id + '">' + charSVG(eq.id) + '</span>' +
+      '<span class="ar-tag">Lv.' + lv.lv + ' ' + esc(lv.name) + '</span>' +
+      '<span class="ar-hp" aria-label="내 하트 ' + b.hp + '/' + b.maxhp + '">' + rpgHeartsHTML(b.hp) + '</span>' +
+      '</div>';
+    html += '<div class="ar-mid"><span class="ar-vs">VS</span>' +
+      (b.combo >= 3 ? '<span class="ar-crit-chip">CRIT x' + (b.combo >= 6 ? 3 : 2) + '</span>' : '') +
+      '</div>';
+    html += '<div class="ar-side foe">' +
+      '<span class="ar-art foe-art">' + rpgMonsterSVG(m.key) + '</span>' +
+      '<span class="ar-tag">' + esc(m.name) + (m.boss ? ' <i class="ar-boss">BOSS</i>' : '') + '</span>' +
+      '<span class="ar-hpbar"><span><i style="width:' + pct + '%"></i></span><em>' +
+        Math.max(0, Math.round(m.hp)) + '/' + m.max + '</em></span>' +
+      '</div>';
+    html += '</div>';
+
+    html += '<div class="ar-pops" aria-hidden="true">';
+    if (b.last === 'hit' || b.last === 'crit') {
+      html += '<span class="ar-pop dmg' + (b.last === 'crit' ? ' crit' : '') + '">-' + b.dmg + '!</span>';
+    }
+    if (b.last === 'crit') html += '<span class="ar-pop critlbl">CRITICAL! x' + b.mult + '</span>';
+    if (b.last === 'kill') html += '<span class="ar-pop kill">처치!</span>';
+    if (b.last === 'miss') {
+      html += '<span class="ar-pop counter">반격!</span><span class="ar-pop hpdown">-1</span>';
+    }
+    if (b.last === 'revive') {
+      html += '<span class="ar-pop revive">부활!</span>';
+    }
+    if (b.banner === 'boss' && !b.last) html += '<span class="ar-banner">BOSS 등장!</span>';
+    html += '</div>';
+    html += '</section>';
+
+    /* 연출을 끈 채로도 하트가 0이 되면 응원 문구를 카드 아래에 남긴다. */
+    return html;
+  }
+
+  function rpgFlashHTML() {
+    if (!session || session.phase !== 'recall') return '';
+    var b = session.rpg;
+    if (!b) return '';
+    var lv = rpgInfo();
+    var parts = [];
+    var cls = '';
+    if (b.last === 'kill') {
+      var mk = b.mon ? b.mon.key : '';
+      var m = RPG_MONSTERS[mk];
+      cls = 'kill';
+      parts.push('<b>' + esc(b.mon ? b.mon.name : '몬스터') + ' 처치!</b>' +
+        (m ? ' +' + m.exp + ' EXP · +' + m.coin + ' COIN' : ''));
+      if (b.healed) parts.push('하트 회복');
+    }
+    if (b.last === 'revive') {
+      cls = 'revive';
+      parts.push('<b>부활!</b> 하트를 모두 회복했어요. 학습은 계속돼요 — 천천히 이어가면 돼요.');
+    }
+    if (b.levelUp) {
+      var t = RPG_TITLES[b.levelUp - 1];
+      cls = cls ? cls + ' lvup' : 'lvup';
+      parts.push('<b>LEVEL UP!</b> Lv.' + b.levelUp + ' ' + (t ? esc(t.name) : '') + ' 달성');
+    }
+    if (!parts.length) return '';
+    return '<p class="rpg-flash ' + cls + '">' + SVG_SPARK + '<span>' + parts.join('<i>·</i>') + '</span></p>';
+  }
+
+  function rpgMiniHTML() {
+    var lv = rpgInfo();
+    var coins = (typeof settings.rpgCoins === 'number') ? settings.rpgCoins : 0;
+    var html = '<button class="rpg-mini" data-action="open-rpg" aria-label="몬스터 도감과 내 레벨 열기">' +
+      '<span class="rm-badge">Lv.' + lv.lv + '</span>' +
+      '<span class="rm-main">' +
+        '<span class="rm-top"><b>' + esc(lv.name) + '</b>' +
+          (lv.next ? '<em>' + rpgNum(lv.exp) + ' / ' + rpgNum(lv.next.need) + ' EXP</em>'
+                   : '<em>MAX LEVEL</em>') +
+        '</span>' +
+        '<span class="rm-bar"><i style="width:' + lv.pct + '%"></i></span>' +
+      '</span>' +
+      '<span class="rm-side"><b>' + rpgNum(coins) + '</b><span>COIN</span></span>' +
+      '<span class="rm-go" aria-hidden="true">›</span>' +
+      '</button>';
+    return html;
+  }
+
+  function rpgSheetHTML() {
+    var lv = rpgInfo();
+    var eq = equippedMaster();
+    var coins = (typeof settings.rpgCoins === 'number') ? settings.rpgCoins : 0;
+    var best = (typeof settings.rpgBestCombo === 'number') ? settings.rpgBestCombo : 0;
+    var html = '';
+    html += '<div class="rpg-hero">' +
+      '<div class="rpg-hero-top">' +
+        '<span class="rpg-hero-art" data-char="' + eq.id + '">' + charSVG(eq.id) + '</span>' +
+        '<span class="rpg-hero-body">' +
+          '<span class="rpg-kicker">MONSTER BATTLE · ADVENTURER</span>' +
+          '<b class="rpg-hero-name"><i>Lv.' + lv.lv + '</i>' + esc(lv.name) + '</b>' +
+          '<span class="rpg-hero-exp">' + (lv.next
+            ? 'EXP ' + rpgNum(lv.exp) + ' / ' + rpgNum(lv.next.need) + ' · 다음 \'' + esc(lv.next.name) + '\'까지 ' + rpgNum(lv.left)
+            : 'EXP ' + rpgNum(lv.exp) + ' · 최고 레벨') + '</span>' +
+          '<span class="rpg-bar"><i style="width:' + lv.pct + '%"></i></span>' +
+        '</span>' +
+        '<span class="rpg-coin"><b>' + rpgNum(coins) + '</b><span>COIN</span></span>' +
+      '</div>' +
+      '<div class="rpg-record">' +
+        '<div><b>' + rpgNum(rpgTotalKills()) + '</b><span>처치한 몬스터</span></div>' +
+        '<div><b>' + rpgNum(settings.rpgBossKills || 0) + '</b><span>보스 처치</span></div>' +
+        '<div><b>' + rpgNum(best) + '</b><span>최고 콤보</span></div>' +
+      '</div>' +
+    '</div>';
+    html += '<p class="sheet-sub">단어를 맞히면 하트 기사가 몬스터를 공격하고, 틀리면 반격당해요. 콤보 3부터 회심의 일격(CRITICAL)으로 데미지가 커져요. 몬스터를 쓰러뜨리면 EXP·코인과 함께 하트 1칸을 회복해요.</p>';
+    html += '<div class="rpg-dex">';
+    var order = ['slime', 'goblin', 'bat', 'golem', 'dragon', 'knight'];
+    for (var i = 0; i < order.length; i++) {
+      var k = order[i];
+      var mon = RPG_MONSTERS[k];
+      var got = rpgKillsOf(k);
+      html += '<div class="rpg-mon' + (got ? ' got' : '') + '">' +
+        '<span class="rpg-mon-art">' + rpgMonsterSVG(k) + '</span>' +
+        '<b>' + esc(mon.name) + '</b>' +
+        '<span>' + (got ? got + '회 처치' : '아직 못 만남') + '</span>' +
+        (mon.boss ? '<span class="rpg-mon-boss">BOSS</span>' : '') +
+        '</div>';
+    }
+    html += '</div>';
+    html += '<p class="sheet-note">보스는 재시험(오답) 문제와 세션 마지막 문제에 등장해요. 14·30일 장기기억 단어는 \'30일 암흑기사\'가 나와요.</p>';
+    html += '<button class="setting-row" data-action="toggle-rpg" aria-pressed="' + (settings.rpgFx !== false ? 'true' : 'false') + '" style="margin-top:8px;">' +
+      '<span>배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
+    html += '<p class="sheet-note">연출을 끄면 문제 화면 위에 얇은 전투 상태 줄만 남아 조용히 집중할 수 있어요. 학습 기록과 복습 일정은 그대로예요.</p>';
+    return html;
+  }
+
+  function openRpg() {
+    sheetMode = 'rpg';
+    document.getElementById('sheet-title').textContent = '몬스터 도감';
+    document.getElementById('sheet-body').innerHTML = rpgSheetHTML();
+    showSheet();
+  }
+
+  function toggleRpgFx() {
+    settings.rpgFx = (settings.rpgFx === false);
+    saveSettings();
+    if (activeTab === 'learn') renderLearn();
+    if (sheetMode === 'rpg') {
+      document.getElementById('sheet-body').innerHTML = rpgSheetHTML();
+    }
+    toast(settings.rpgFx ? '배틀 연출을 켰어요.' : '배틀 연출을 껐어요. 조용히 학습할 수 있어요.');
+  }
+
+  function rpgDoneHTML() {
+    if (!session) return '';
+    var b = session.rpg;
+    if (!b || (!b.kills && !b.exp)) return '';
+    var lv = rpgInfo();
+    var html = '<div class="done-battle">' +
+      '<div class="db-top"><b>BATTLE RESULT</b><span>Lv.' + lv.lv + ' ' + esc(lv.name) + '</span></div>' +
+      '<div class="db-row">' +
+        '<span>처치 <b>' + b.kills + '</b></span>' +
+        '<span>보스 <b>' + (b.bossKills || 0) + '</b></span>' +
+        '<span>최고 콤보 <b>' + (b.peakCombo || 0) + '</b></span>' +
+        '<span>EXP <b>+' + rpgNum(b.exp) + '</b></span>' +
+        '<span>COIN <b>+' + rpgNum(b.coins) + '</b></span>' +
+      '</div>';
+    if (b.levelUp) {
+      var t = RPG_TITLES[b.levelUp - 1];
+      html += '<div class="db-lv">LEVEL UP! Lv.' + b.levelUp + ' ' + (t ? esc(t.name) : '') + ' 달성</div>';
+    } else {
+      var left = lv.next ? '다음 \'' + esc(lv.next.name) + '\'까지 ' + rpgNum(lv.left) + ' EXP' : '최고 레벨이에요';
+      html += '<div class="db-row" style="margin-top:5px;"><span>' + left + '</span></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function rpgStatsHTML() {
+    var lv = rpgInfo();
+    var best = (typeof settings.rpgBestCombo === 'number') ? settings.rpgBestCombo : 0;
+    var order = ['slime', 'goblin', 'bat', 'golem', 'dragon', 'knight'];
+    var html = '<section class="card" style="margin-top:12px;">' +
+      '<div class="card-head"><h2>몬스터 처치 전적</h2>' +
+      '<button class="goal-mini" data-action="open-rpg">도감 ›</button></div>' +
+      '<div class="stat-grid">' +
+        '<div class="stat"><b>' + rpgNum(rpgTotalKills()) + '</b><span>처치한 몬스터</span></div>' +
+        '<div class="stat"><b>' + rpgNum(settings.rpgBossKills || 0) + '</b><span>보스 처치</span></div>' +
+        '<div class="stat"><b>' + rpgNum(best) + '</b><span>최고 콤보</span></div>' +
+      '</div>' +
+      '<div class="rpg-dex" style="margin-top:10px;">';
+    for (var i = 0; i < order.length; i++) {
+      var k = order[i];
+      var got = rpgKillsOf(k);
+      html += '<div class="rpg-mon' + (got ? ' got' : '') + '">' +
+        '<span class="rpg-mon-art">' + rpgMonsterSVG(k) + '</span>' +
+        '<b>' + esc(RPG_MONSTERS[k].name) + '</b>' +
+        '<span>' + (got ? got + '회' : '—') + '</span></div>';
+    }
+    html += '</div>' +
+      '<p class="dist-foot">Lv.' + lv.lv + ' ' + esc(lv.name) + ' · EXP ' + rpgNum(lv.exp) +
+      (lv.next ? ' / ' + rpgNum(lv.next.need) : '') + '</p>' +
+      '</section>';
+    return html;
   }
 
 
@@ -5243,6 +5816,9 @@
     html += '<p class="sheet-label">발음</p>';
     html += '<button class="setting-row" data-action="toggle-auto" aria-pressed="' + (settings.autoSpeak ? 'true' : 'false') + '">' +
       '<span>' + SVG_SOUND + ' 발음 자동재생</span><span class="switch' + (settings.autoSpeak ? ' on' : '') + '"><i></i></span></button>';
+    html += '<p class="sheet-label">배틀</p>';
+    html += '<button class="setting-row" data-action="toggle-rpg" aria-pressed="' + (settings.rpgFx !== false ? 'true' : 'false') + '">' +
+      '<span>몬스터 배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-label">학습 기록</p>';
     if (isPro()) {
       html += '<button class="setting-row" data-action="export-backup"><span>학습 기록 백업 (내보내기)</span><b>JSON</b></button>';
@@ -5682,6 +6258,8 @@
     }
     if (name === 'toggle-wrong-ex') { toggleWrongEx(el.getAttribute('data-word')); return; }
     if (name === 'listen-wrongs') { toggleWrongPlay(); return; }
+    if (name === 'open-rpg') { openRpg(); return; }
+    if (name === 'toggle-rpg') { toggleRpgFx(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }
     if (name === 'apply-code') { submitProCode(); return; }
     if (name === 'close-sheet') { closeSheet(); return; }

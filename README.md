@@ -78,6 +78,21 @@ python3 -m http.server 8000
 - `SpeechSynthesisUtterance`의 `boundary`(word, `charIndex`)로 정확히 맞추고, 250ms 안에 `boundary`가 없는 안드로이드 WebView·기기에서는 글자 수 가중치 타이머가 대신 따라갑니다. 다음 문제로 넘어가거나 다시 들으면 타이머·발화가 함께 정리됩니다.
 - 자동재생이 켜져 있으면 예문을 다 읽을 때까지 피드백 화면을 붙잡습니다(최대 5.2초, 화면을 탭하면 바로 다음 문제).
 
+## 몬스터 보스전 RPG (회상 테스트)
+
+회상 테스트를 **단어 몬스터와의 배틀**로 바꿨습니다. 학습·복습 저장 로직은 그대로이고, 정답/오답 순간에 전투 연출과 EXP만 얹습니다.
+
+- **배틀 아레나**: 문제 위에 내 대표 하트 캐릭터(장착한 마스터 캐릭터)와 단어 몬스터가 마주 봅니다(높이 164px, 320px 화면 156px).
+- **몬스터**: 망각 슬라임 · 흐림 고블린 · 스펠링 박쥐 · 숙어 골렘(일반) + 망각 드래곤 · 30일 암흑기사(보스). 모두 손으로 찍은 16×16(보스 18×18) 도트 SVG입니다.
+- **정답**: 캐릭터가 돌진해 `-35!` 데미지 팝업, 몬스터 HP가 깎입니다. 3연속 정답부터 `CRITICAL! x2`(6연속 x3).
+- **처치**: HP 0이면 `처치!` 연출 + `+EXP · +COIN` 띠가 뜨고 다음 몬스터가 등장합니다(하트 1칸 회복).
+- **오답**: 몬스터가 반격해 내 하트가 1칸 줄고, 바로 아래 카드에서 예문 실시간 밑줄 읽기가 그대로 재생됩니다. 하트가 다 떨어져도 **부활**하고 학습은 계속됩니다.
+- **보스**: 재시험(오답) 문제와 세션 마지막 문제에 등장하고, 14·30일 장기기억 단어는 `30일 암흑기사`가 나옵니다.
+- **레벨·칭호**: EXP가 쌓이면 `Lv.1 수습 기사 → Lv.2 단어 탐험가 → Lv.3 기억 수호자 → … → Lv.8 무한기억의 군주`로 오릅니다. 홈 히어로 바로 아래 스트립에 Lv·칭호·EXP 바·코인이 보입니다.
+- **도감·전적**: 홈 스트립이나 통계의 `몬스터 처치 전적`에서 처치 수·보스 처치·최고 콤보·몬스터별 처치 수를 봅니다.
+- **연출 ON/OFF**: 아레나 오른쪽 위 또는 설정 `몬스터 배틀 연출`에서 끄면 얇은 상태 줄만 남습니다(기본 ON).
+- RPG 진행은 **새 저장 키를 만들지 않고** `rv_settings`에 함께 저장되어 기존 백업·복원에 그대로 담깁니다(구버전 백업은 0부터 시작).
+
 ## PRO 설정
 
 1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 5,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
@@ -87,7 +102,7 @@ python3 -m http.server 8000
    를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
 3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
 4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
-5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v6'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v7'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
 
 ## 이용권 동작
 
@@ -109,6 +124,11 @@ python3 -m http.server 8000
 PRO 잠금 · 코드 등록 · 90일 표시 · 만료 복귀 · 백업/복원 · 콘솔 에러 0 · 가로 넘침 0을 확인하고
 `work/recall-vocab-web/shots/`에 스크린샷을 남깁니다(2026-12-08 기준 **253/253 통과**).
 결과 요약은 `work/recall-vocab-web/smoke-results.json`.
+
+몬스터 보스전 RPG는 `python3 work/recall-vocab-web/build/test_rpg.py web`(또는 `miniapp`) —
+저장 키가 늘지 않는지, 기존 진행·일일 기록이 그대로인지, 정답 데미지·콤보 크리티컬·처치 보상·다음 몬스터,
+오답 반격·하트 감소·부활·예문 밑줄 읽기, EXP 레벨업, 도감/전적, 연출 ON/OFF, 390/320 화면을 확인합니다
+(2026-12-08 기준 `web` 66/66 · `miniapp` 61/61 통과). 스크린샷은 `work/recall-vocab-web/shots/rpg/`·`rpg-miniapp/`·`rpg-web/`.
 
 예문 따라 읽기(실시간 밑줄)는 `python3 work/recall-vocab-web/build/test_reading.py web` —
 음성 엔진이 없는 헤드리스 환경에서 `speechSynthesis`를 가짜로 바꿔 **boundary 경로와 fallback 타이머 경로**를
