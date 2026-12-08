@@ -3601,6 +3601,12 @@
   /* 홈 히어로의 큰 버튼: 오늘 복습 + 새 단어를 한 번에 시작한다.
      복습이 있으면 복습부터, 끝나면 같은 흐름에서 새 단어 학습으로 이어진다. */
   function startTodaySession() {
+    /* 하던 학습이 남아 있으면 그 흐름을 이어 준다. (진행 중인 세션을 덮어쓰지 않는다) */
+    if (session && session.phase !== 'done') {
+      setTab('learn');
+      toast('하던 학습을 이어서 볼게요.');
+      return true;
+    }
     var p = todayPlan();
     if (p.due > 0) {
       var chain = p.fresh > 0;
