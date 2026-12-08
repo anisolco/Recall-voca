@@ -945,6 +945,36 @@
     return EX2_MAP;
   }
 
+  /* 4·5회(14·30일차) 복습용 영영 뜻 — en2.js 가 먼저 읽혀 window.RV_EN_RAW 에 담긴다.
+     "단어ID\t영어 뜻풀이" 줄바꿈 목록. 파일이 없거나 그 단어가 없으면 예문 빈칸으로 폴백한다. */
+  var EN_MAP = {};
+  var EN_LOADED = false;
+  function englishDefinitionMap() {
+    if (EN_LOADED) return EN_MAP;
+    EN_LOADED = true;
+    var raw = (typeof window !== 'undefined' && typeof window.RV_EN_RAW === 'string') ? window.RV_EN_RAW : '';
+    if (!raw) return EN_MAP;
+    var lines = raw.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (!ln) continue;
+      var a = ln.indexOf('\t');
+      if (a < 0) continue;
+      var def = ln.slice(a + 1);
+      if (def) EN_MAP[ln.slice(0, a)] = def;
+    }
+    return EN_MAP;
+  }
+
+  /* 그 단어의 영영 뜻(없으면 '') — 내 단어·데이터 없는 단어는 빈 값. */
+  function englishDefinition(w) {
+    if (!w) return '';
+    var m = englishDefinitionMap();
+    var d = m[w.id];
+    if (typeof d !== 'string') d = (typeof w.enDef === 'string') ? w.enDef : '';
+    return d;
+  }
+
   /* ── 단어 인덱스 (기본 300 + 확장 5,700 + 내가 추가한 단어) ─────────────
      WORDS·WORD_MAP은 기본 단어와 사용자가 추가한 단어를 합친 목록이다.
      모든 단어는 word · phonetic · pos · meaning · synonyms · example · exampleKo · level을 갖춘다. */
@@ -1086,7 +1116,7 @@
   var TARGET_MIN = 5, TARGET_MAX = 100;  /* 직접 입력할 수 있는 하루 목표 범위 */
   var DEFAULT_SETTINGS = { selectedLevel:'all', dailyTarget:20, reviewNotifyTime:'09:00', autoSpeak:true, premium_status:false,
     levelTested:false, levelTestScore:null, levelTestLevel:'', levelTestDate:'', levelTestPer:null,
-    unlockedMasterLevel:1, equippedCharId:'', introSeen:false };
+    unlockedMasterLevel:1, equippedCharId:'', introSeen:false, sfx:true };
 
   var STORE = {
     get: function(key, fallback) {
@@ -1131,6 +1161,8 @@
       rpgFx: true,
       /* ⚡ 타임어택 — 문제마다 제한 시간을 둘지(기본 ON). */
       rpgTimer: true,
+      /* 🔊 효과음 — 콤보·타임어택·배틀 8비트 효과음(기본 ON). */
+      sfx: true,
       settingsRev: 0
     };
     if (saved && typeof saved === 'object') {
@@ -1164,6 +1196,7 @@
       }
       if (typeof saved.rpgFx === 'boolean') settings.rpgFx = saved.rpgFx;
       if (typeof saved.rpgTimer === 'boolean') settings.rpgTimer = saved.rpgTimer;
+      if (typeof saved.sfx === 'boolean') settings.sfx = saved.sfx;
       if (typeof saved.settingsRev === 'number') settings.settingsRev = saved.settingsRev;
     }
     /* 개편 전에 저장된 기본값(10개)은 새 기본값 20개로 읽는다. 페이지 로드 때는 저장하지 않는다. */
@@ -1931,7 +1964,9 @@
         '<div class="hw-step"><span class="hw-num">3</span><span class="hw-body">' +
           '<em class="hw-step-label">STEP 3</em><b>1·3·7·14·30일 복습</b>' +
           '<span>복습 날짜에 맞춰 <em>5분씩</em>만 다시 꺼내 보면 장기기억 완성. 30일을 넘긴 단어는 캐릭터 도감이 열려요. ' +
-          '<em>1일차(1회) 복습</em>은 <em>뜻을 보고 영어 단어를 고르는</em> 문제로, <em>7일차(3회) 복습</em>은 <em>새 예문 빈칸</em>으로, 나머지는 배운 예문 빈칸으로 나와요.</span></span></div>' +
+          '<em>1일차(1회)</em>는 뜻 → 영어 단어, <em>7일차(3회)</em>는 새 예문 빈칸, ' +
+          '<em>14일차(4회)</em>는 영어 단어 → 한글 뜻, <em>30일차(5회)</em>는 영영 뜻이 잘못 연결된 단어 찾기로 나와요. ' +
+          '3일차(2회)는 배운 예문 빈칸이에요.</span></span></div>' +
       '</div>' +
       '<p class="gd-p" style="margin-top:10px;">아는 단어는 <b>「아는 단어 · 건너뛰기」</b>로 빼면 오늘 목표에서 빠져요. ' +
       '복습 알림은 <b>설정</b>에서 시간을 정할 수 있어요.</p>' +
@@ -2327,9 +2362,117 @@
 
   function autoChipHTML() {
     var on = !!settings.autoSpeak;
-    return '<button class="auto-chip' + (on ? ' on' : '') + '" data-action="toggle-auto" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-      '<span class="dot" aria-hidden="true"></span>' + SVG_SOUND + ' 자동재생 ' + (on ? 'ON' : 'OFF') + '</button>';
+    var sfx = settings.sfx !== false;
+    return '<div class="chip-row">' +
+      '<button class="auto-chip' + (on ? ' on' : '') + '" data-action="toggle-auto" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="dot" aria-hidden="true"></span>' + SVG_SOUND + ' 자동재생 ' + (on ? 'ON' : 'OFF') + '</button>' +
+      '<button class="auto-chip sfx-chip' + (sfx ? ' on' : '') + '" data-action="toggle-sfx" aria-pressed="' + (sfx ? 'true' : 'false') + '">' +
+      '<span class="dot" aria-hidden="true"></span>' + SVG_SOUND + ' 효과음 ' + (sfx ? 'ON' : 'OFF') + '</button>' +
+      '</div>';
   }
+
+  /* ═══════════════ 2-e. 효과음 — 8비트 합성 (Web Audio) ═══════════════
+     오디오 파일 없이 오실레이터로 만든다. 오프라인·PWA 에서도 그대로 울리고,
+     AudioContext 가 없는 화면(구버전 WebView·일부 인앱 브라우저)에서는 조용히 넘어간다. */
+
+  var SFX_LOG = [];                       /* 최근 재생 기록(최대 60개) — 검증·디버깅용 */
+  var sfx = { ctx: null, master: null, broken: false, unlocked: false };
+
+  /* 정답 일반 타격 · FAST/크리티컬 · 콤보 마일스톤 · 처치/레벨업 · 오답 · 시간 초과 · 카운트다운 틱 */
+  var SFX_TONES = {
+    hit:    { type: 'square',   gain: 0.10, notes: [[720, 0, 0.07], [980, 0.075, 0.09]] },
+    fast:   { type: 'triangle', gain: 0.13, notes: [[880, 0, 0.08], [1320, 0.06, 0.09], [1760, 0.12, 0.12]] },
+    combo:  { type: 'square',   gain: 0.09, notes: [[1046, 0.13, 0.07], [1318, 0.20, 0.07], [1568, 0.27, 0.11]] },
+    kill:   { type: 'square',   gain: 0.12, notes: [[523, 0, 0.09], [659, 0.09, 0.09], [784, 0.18, 0.09], [1046, 0.27, 0.20]] },
+    levelup:{ type: 'triangle', gain: 0.13, notes: [[659, 0, 0.08], [880, 0.08, 0.08], [1046, 0.16, 0.10], [1318, 0.26, 0.20]] },
+    miss:   { type: 'sawtooth', gain: 0.11, notes: [[300, 0, 0.08], [220, 0.07, 0.10], [146, 0.15, 0.14]] },
+    timeout:{ type: 'sawtooth', gain: 0.12, notes: [[260, 0, 0.09], [180, 0.08, 0.12], [120, 0.17, 0.16]] },
+    tick:   { type: 'square',   gain: 0.07, notes: [[1200, 0, 0.045]] }
+  };
+
+  function sfxOn() { return settings.sfx !== false; }
+
+  function sfxAudio() {
+    if (sfx.broken) return null;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { sfx.broken = true; return null; }
+      if (!sfx.ctx) {
+        sfx.ctx = new AC();
+        sfx.master = sfx.ctx.createGain();
+        sfx.master.gain.value = 0.9;
+        sfx.master.connect(sfx.ctx.destination);
+      }
+      /* 모바일은 사용자 제스처 전까지 suspended 상태다 — 누를 때마다 깨워 본다. */
+      if (sfx.ctx.state === 'suspended' && sfx.ctx.resume) {
+        try {
+          var p = sfx.ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        } catch (e2) {}
+      }
+      return sfx.ctx;
+    } catch (e) { sfx.broken = true; return null; }
+  }
+
+  /* 사용자의 첫 탭(문제 선택·시작 버튼)에서 오디오를 깨운다. */
+  function sfxUnlock() {
+    if (sfx.unlocked) return;
+    sfx.unlocked = true;
+    sfxAudio();
+  }
+
+  function sfxNote(ctx, freq, at, dur, type, gain) {
+    var o = ctx.createOscillator();
+    var g = ctx.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+    o.connect(g);
+    g.connect(sfx.master || ctx.destination);
+    o.start(at);
+    o.stop(at + dur + 0.02);
+  }
+
+  /* 이름 하나로 짧은 효과음 하나를 낸다. OFF 거나 오디오를 못 만들면 아무 일도 없다. */
+  function sfxPlay(name) {
+    if (!sfxOn()) return;
+    SFX_LOG.push(name);
+    if (SFX_LOG.length > 60) SFX_LOG.shift();
+    try { if (typeof window !== 'undefined') window.RV_SFX_LOG = SFX_LOG; } catch (e0) {}
+    var ctx = sfxAudio();
+    var tone = SFX_TONES[name];
+    if (!ctx || !tone) return;
+    try {
+      var t0 = ctx.currentTime + 0.01;
+      for (var i = 0; i < tone.notes.length; i++) {
+        var n = tone.notes[i];
+        sfxNote(ctx, n[0], t0 + n[1], n[2], tone.type, tone.gain);
+      }
+    } catch (e) {}
+  }
+
+  function toggleSfx() {
+    settings.sfx = (settings.sfx === false);
+    saveSettings();
+    if (settings.sfx) { sfxUnlock(); sfxPlay('hit'); }
+    if (activeTab === 'learn') renderLearn();
+    if (sheetMode === 'settings') openSettings();
+    else if (sheetMode === 'rpg') document.getElementById('sheet-body').innerHTML = rpgSheetHTML();
+    toast(settings.sfx
+      ? '🔊 효과음을 켰어요. 정답·콤보·타임어택에서 짧게 울려요.'
+      : '효과음을 껐어요. 발음·예문 소리는 그대로 들려요.');
+  }
+
+  /* 첫 탭에서 오디오 잠금 해제 (안드로이드 WebView·모바일 브라우저 정책) */
+  (function () {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    var wake = function () { sfxUnlock(); };
+    document.addEventListener('pointerdown', wake, true);
+    document.addEventListener('touchstart', wake, true);
+    document.addEventListener('keydown', wake, true);
+  })();
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
   function fmtDate(d) {
@@ -2794,7 +2937,10 @@
     /* 문제 유형(뜻 → 영어 / 예문 빈칸). 예전 세션에는 없으니 단어 기록에서 채운다. */
     if (Object.prototype.toString.call(s.recallModes) !== '[object Array]') s.recallModes = [];
     for (var mi = 0; mi < s.recallQueue.length; mi++) {
-      if (s.recallModes[mi] !== 'm2w' && s.recallModes[mi] !== 'ex' && s.recallModes[mi] !== 'ex2') s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
+      var mv = s.recallModes[mi];
+      if (mv !== 'm2w' && mv !== 'ex' && mv !== 'ex2' && mv !== 'w2m' && mv !== 'en_mismatch') {
+        s.recallModes[mi] = questionModeFor(s.recallQueue[mi]);
+      }
     }
     if (s.recallModes.length > s.recallQueue.length) s.recallModes.length = s.recallQueue.length;
     /* 저장된 세션이 3회 제한을 넘긴 회차를 들고 있으면 마지막 시도로 읽는다. */
@@ -2819,6 +2965,7 @@
     if (!s.seen || typeof s.seen !== 'object') s.seen = {};
     if (typeof s.saved !== 'boolean') s.saved = false;
     if (typeof s.picked !== 'string') s.picked = null;
+    if (typeof s.enPair !== 'string') s.enPair = '';
     if (Object.prototype.toString.call(s.options) !== '[object Array]' || s.options.length < 4) s.options = null;
     /* 예전 뜻 입력 방식으로 저장된 세션은 다시 문제 화면으로 읽는다. */
     if (s.checked && !s.picked) { s.checked = false; s.result = null; }
@@ -4032,10 +4179,11 @@
   }
 
   /* ── 복습 문제 유형 ──────────────────────────────────
-     1회(1일차, step 1)  : 「뜻 → 영어」 선택형
-     2회(3일차, step 2)  : 기본 예문 빈칸
+     1회(1일차, step 1)  : 「뜻 → 영어」 선택형 ('m2w')
+     2회(3일차, step 2)  : 기본 예문 빈칸 ('ex')
      3회(7일차, step 3)  : 두 번째 예문 빈칸 ('ex2')
-     4·5회(14·30일차)   : 기본 예문 빈칸
+     4회(14일차, step 4) : 「영어 → 한글 뜻」 4지선다 ('w2m')
+     5회(30일차, step 5) : 영영 뜻이 잘못 연결된 단어 찾기 ('en_mismatch')
      새 단어 학습과 0일(오늘 다시)은 기본 예문 빈칸으로 낸다. */
   function isFirstReviewStep(p) {
     return !!p && p.skipped !== true && stepOf(p) === 1;
@@ -4043,14 +4191,24 @@
   function isThirdReviewStep(p) {
     return !!p && p.skipped !== true && stepOf(p) === 3;
   }
+  function isFourthReviewStep(p) {
+    return !!p && p.skipped !== true && stepOf(p) === 4;
+  }
+  function isFifthReviewStep(p) {
+    return !!p && p.skipped !== true && stepOf(p) === 5;
+  }
 
-  /* 이 단어를 지금 어떤 유형으로 낼지: 'm2w'(뜻 → 영어) · 'ex2'(두 번째 예문 빈칸) · 'ex'(예문 빈칸).
-     예문이 없거나 예문에 단어가 없는 내 단어는 기존 「뜻 맞추기」로 나가므로 'ex'. */
+  /* 이 단어를 지금 어떤 유형으로 낼지:
+     'm2w'(뜻 → 영어) · 'ex2'(두 번째 예문 빈칸) · 'w2m'(영어 → 한글 뜻) ·
+     'en_mismatch'(영영 뜻이 잘못 연결된 단어) · 'ex'(예문 빈칸).
+     예문·뜻·영영 뜻이 없는 내 단어는 기존 예문 빈칸으로 안전하게 나간다. */
   function questionModeFor(id) {
     var w = WORD_MAP[id];
     if (!w) return 'ex';
     if (isFirstReviewStep(progress[id]) && exampleHasWord(w)) return 'm2w';
     if (isThirdReviewStep(progress[id]) && secondExample(w)) return 'ex2';
+    if (isFourthReviewStep(progress[id]) && String(w.meaning || '')) return 'w2m';
+    if (isFifthReviewStep(progress[id]) && englishDefinition(w)) return 'en_mismatch';
     return 'ex';
   }
   function modesFor(ids) {
@@ -4065,6 +4223,8 @@
     if (Object.prototype.toString.call(modes) === '[object Array]' && typeof modes[i] === 'string') {
       if (modes[i] === 'm2w') return 'm2w';
       if (modes[i] === 'ex2') return 'ex2';
+      if (modes[i] === 'w2m') return 'w2m';
+      if (modes[i] === 'en_mismatch') return 'en_mismatch';
       return 'ex';
     }
     return questionModeFor(s.recallQueue[i]);
@@ -4114,6 +4274,76 @@
     return shuffleIds(ids);
   }
 
+  /* 5회(30일차) 복습 — 영영 뜻이 잘못 연결된 단어 찾기 보기.
+     보기 4개는 「단어 + 그 단어의 영영 뜻」 짝이고, 그중 3개는 자기 자신의 올바른 뜻,
+     출제 대상 단어 자리에만 보기에 없는 다른 단어의 뜻이 붙는다.
+     (그 다른 단어를 보기에 또 넣으면 같은 뜻이 두 번 보여 정답이 티나므로 넣지 않는다.)
+     · 오답 3개는 같은 품사 · 비슷한 레벨을 앞세우고, 뜻풀이가 서로 겹치지 않게 고른다.
+     · 붙일 뜻풀이는 정답 단어의 뜻과 같지 않고, 정답 단어를 가리키지도 않아야 한다.
+     만들 수 없으면 null을 주고, 문제는 예문 빈칸으로 안전하게 폴백한다. */
+  function enMismatchOptionsFor(w) {
+    var targetDef = englishDefinition(w);
+    if (!targetDef) return null;
+    var used = {};
+    used[ltMeaningKey(w.meaning)] = 1;
+    var buckets = [[], [], [], []];
+    for (var i = 0; i < WORDS.length; i++) {
+      var d = WORDS[i];
+      if (!d || d.id === w.id || d.word === w.word) continue;
+      if (w.synonyms.indexOf(d.word) >= 0 || d.synonyms.indexOf(w.word) >= 0) continue;
+      var mk = ltMeaningKey(d.meaning);
+      if (!mk || used[mk]) continue;
+      var def = englishDefinition(d);
+      if (!def || def === targetDef) continue;
+      var gap = levelGap(d, w);
+      var score = samePos(d, w) ? (gap <= 1 ? 0 : 1) : (gap <= 1 ? 2 : 3);
+      buckets[score].push(d.id);
+    }
+    var picks = [];
+    var defs = {};
+    defs[targetDef] = 1;
+    for (var b = 0; b < buckets.length && picks.length < 3; b++) {
+      shuffleIds(buckets[b]);
+      for (var k = 0; k < buckets[b].length && picks.length < 3; k++) {
+        var cid = buckets[b][k];
+        var cw = WORD_MAP[cid];
+        if (!cw) continue;
+        var ck = ltMeaningKey(cw.meaning);
+        if (!ck || used[ck]) continue;
+        var cdef = englishDefinition(cw);
+        if (!cdef || defs[cdef]) continue;      /* 앞서 고른 보기와 뜻풀이가 겹치면 건너뛴다 */
+        used[ck] = 1;
+        defs[cdef] = 1;
+        picks.push(cid);
+      }
+    }
+    if (picks.length < 3) return null;
+    /* 정답 자리에 붙일 뜻: 보기에 없는 다른 단어의 뜻풀이. */
+    var pair = '';
+    var pairDef = '';
+    var order = [];
+    for (var p2 = 0; p2 < buckets.length; p2++) {
+      for (var q2 = 0; q2 < buckets[p2].length; q2++) order.push(buckets[p2][q2]);
+    }
+    for (var r = 0; r < order.length; r++) {
+      var pid = order[r];
+      if (picks.indexOf(pid) >= 0) continue;      /* 보기에 이미 있는 단어는 피한다 */
+      var pw = WORD_MAP[pid];
+      if (!pw) continue;
+      if (ltMeaningKey(pw.meaning) === ltMeaningKey(w.meaning)) continue;
+      var pd = englishDefinition(pw);
+      if (!pd || pd === targetDef || defs[pd]) continue;
+      if (wordFormRegex(w.word).test(pd)) continue;   /* 그 뜻이 정답 단어를 그대로 담으면 헷갈린다 */
+      pair = pid;
+      pairDef = pd;
+      break;
+    }
+    if (!pair) return null;
+    var ids = [w.id];
+    for (var q = 0; q < picks.length; q++) ids.push(picks[q]);
+    return { ids: shuffleIds(ids), pair: pair, pairDef: pairDef };
+  }
+
   function recallHTML() {
     var id = session.recallQueue[session.recallIndex];
     var w = WORD_MAP[id];
@@ -4137,19 +4367,42 @@
     var m2w = !meaningQuiz && mode === 'm2w';
     /* 3회(7일차) 복습은 또 다른 예문으로 빈칸 문제를 낸다. */
     var ex2Mode = !meaningQuiz && mode === 'ex2';
+    /* 4회(14일차) 복습은 영어 단어를 보여 주고 올바른 한글 뜻을 고르게 한다. */
+    var w2m = !meaningQuiz && mode === 'w2m' && !!String(w.meaning || '');
+    /* 5회(30일차) 복습은 영영 뜻이 잘못 연결된 영단어를 찾는다. */
+    var enMis = !meaningQuiz && mode === 'en_mismatch' && !!englishDefinition(w);
     var opts = session.options;
-    if (Object.prototype.toString.call(opts) !== '[object Array]' || opts.length < 4) {
-      opts = meaningQuiz ? meaningOptionsFor(w) : (m2w ? wordOptionsFor(w) : optionsFor(w, sent.en));
+    var pairId = session.enPair || '';
+    /* 보기 유형이 바뀌었거나(예전 세션·폴백) 보기가 모자라면 새로 만든다. */
+    var style = enMis ? 'en_mismatch' : (w2m ? 'w2m' : (m2w ? 'm2w' : (meaningQuiz ? 'meaning' : (ex2Mode ? 'ex2' : 'ex'))));
+    var stale = (Object.prototype.toString.call(opts) !== '[object Array]' || opts.length < 4 || session.optStyle !== style);
+    if (stale) {
+      pairId = '';
+      if (enMis) {
+        var built = enMismatchOptionsFor(w);
+        if (built) { opts = built.ids; pairId = built.pair; }
+        else { enMis = false; style = 'ex'; }      /* 데이터가 모자라면 예문 빈칸으로 안전하게 폴백 */
+      }
+      if (!enMis) {
+        opts = meaningQuiz ? meaningOptionsFor(w)
+          : (m2w ? wordOptionsFor(w)
+            : (w2m ? meaningOptionsFor(w) : optionsFor(w, sent.en)));
+      }
       session.options = opts;
+      session.enPair = pairId;
+      session.optStyle = style;
       saveSession();
     }
 
     var sub = (session.recallIndex + 1) + ' / ' + total + ' · ';
+    var modeTag = m2w ? ' · 뜻 → 영어' : (ex2Mode ? ' · 새 예문' : (w2m ? ' · 영어 → 뜻' : (enMis ? ' · 영영 뜻 찾기' : '')));
     sub += isRetest
-      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개' + (m2w ? ' · 뜻 → 영어' : (ex2Mode ? ' · 새 예문' : '')))
+      ? (attemptTag + ' · 남은 재시험 ' + retestLeft + '개' + modeTag)
       : (m2w ? '뜻을 보고 올바른 영어 단어를 고르세요'
-        : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요'
-          : (ex2Mode ? '새 예문의 빈칸에 들어갈 단어를 고르세요' : '빈칸에 들어갈 단어를 고르세요')));
+        : (w2m ? '단어를 보고 올바른 한글 뜻을 고르세요'
+          : (enMis ? '영영 뜻이 잘못 연결된 영단어를 고르세요'
+            : (meaningQuiz ? '뜻으로 알맞은 것을 고르세요'
+              : (ex2Mode ? '새 예문의 빈칸에 들어갈 단어를 고르세요' : '빈칸에 들어갈 단어를 고르세요')))));
 
     var html = '';
     html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
@@ -4161,9 +4414,11 @@
       html += '<div class="retest-banner"><b>' + attemptTag + '</b>' +
         (finalAttempt
           ? '마지막 시험이에요. 이번에도 틀리면 1일차 복습으로 넘어가요.'
-          : (m2w ? '방금 틀린 단어예요. 이번엔 뜻에 맞는 영어 단어를 골라 볼까요?'
-            : (ex2Mode ? '방금 틀린 단어예요. 같은 새 예문으로 한 번 더 볼까요?'
-              : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?'))) +
+          : (w2m ? '방금 틀린 단어예요. 이번엔 뜻에 맞는 한글 뜻을 골라 볼까요?'
+            : (enMis ? '방금 틀린 단어예요. 단어와 영영 뜻을 다시 짝지어 볼까요?'
+              : (m2w ? '방금 틀린 단어예요. 이번엔 뜻에 맞는 영어 단어를 골라 볼까요?'
+                : (ex2Mode ? '방금 틀린 단어예요. 같은 새 예문으로 한 번 더 볼까요?'
+                  : '방금 틀린 단어예요. 이번엔 빈칸에 맞는 보기를 골라 볼까요?'))))) +
         '<span>남은 재시험 ' + retestLeft + '개</span></div>';
     }
     html += '<section class="card learn-card quiz' + (checked ? ' skippable' : '') + '"' +
@@ -4172,17 +4427,30 @@
       (isRetest ? '<span class="badge retest">' + attemptTag + '</span>' : '') +
       (m2w ? '<span class="badge rev1">1회 복습</span>' : '') +
       (ex2Mode ? '<span class="badge rev3">3회 복습 · 새 예문</span>' : '') +
+      (w2m ? '<span class="badge rev4">4회 복습 · 뜻 고르기</span>' : '') +
+      (enMis ? '<span class="badge rev5">5회 복습 · 영영 뜻 찾기</span>' : '') +
       '<span class="badge">' + w.levelEn + '</span>' + gradeTag(w.level) + '</span>' +
       '<span class="count">' + (session.recallIndex + 1) + ' / ' + total + '</span></div>' +
-      (m2w && !checked
-        ? '<div class="quiz-mean">' +
+      (w2m && !checked
+        ? '<div class="quiz-w2m">' +
             (w.pos ? '<span class="pos-badge">' + esc(w.pos) + '</span>' : '') +
-            '<p class="mean-text">' + esc(w.meaning) + '</p>' +
           '</div>' +
-          '<p class="quiz-ko">이 뜻을 가진 영어 단어를 고르세요</p>'
-        : '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
-            (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked, sent.en)) + '</p>' +
-          '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(sent.ko)) + '</p>') +
+          '<div class="hw-row"><div class="headword"><span>' + esc(w.word) + '</span></div>' +
+            speakBtn(w.word, '단어 듣기') + '</div>' +
+          (w.phonetic ? '<div class="phon">/' + esc(w.phonetic) + '/</div>' : '') +
+          '<p class="quiz-ko">이 단어의 뜻으로 알맞은 것을 고르세요</p>'
+        : (enMis && !checked
+          ? '<p class="quiz-ask">영영 뜻이 잘못 연결된 <b>영단어</b>를 고르세요</p>' +
+            '<p class="quiz-ko">보기 4개 중 3개는 단어와 뜻이 맞고, 1개만 뜻이 다른 단어의 것이에요.</p>'
+          : (m2w && !checked
+            ? '<div class="quiz-mean">' +
+                (w.pos ? '<span class="pos-badge">' + esc(w.pos) + '</span>' : '') +
+                '<p class="mean-text">' + esc(w.meaning) + '</p>' +
+              '</div>' +
+              '<p class="quiz-ko">이 뜻을 가진 영어 단어를 고르세요</p>'
+            : '<p class="quiz-sentence' + (meaningQuiz ? ' mq' : '') + '"' + (meaningQuiz ? '' : ' id="rd-quiz"') + '>' +
+                (meaningQuiz ? '<b class="mq-word">' + esc(w.word) + '</b>' : blankSentenceHTML(w, checked, sent.en)) + '</p>' +
+              '<p class="quiz-ko">' + (meaningQuiz ? '이 단어의 뜻으로 알맞은 것을 고르세요' : esc(sent.ko)) + '</p>'))) +
       '<div class="opts">';
 
     for (var i = 0; i < opts.length; i++) {
@@ -4195,16 +4463,29 @@
         else if (opts[i] === session.picked) { cls += ' wrong'; mark = '<span class="opt-mark" aria-hidden="true">✕</span>'; }
         else { cls += ' dim'; }
       }
-      html += '<' + (checked ? 'div' : 'button') + ' class="' + cls + '"' +
-        (checked ? '' : ' data-action="pick-option" data-opt="' + i + '"') + '>' +
-        '<span class="opt-key" aria-hidden="true">' + String.fromCharCode(65 + i) + '</span>' +
-        '<span class="opt-word">' + esc(meaningQuiz ? ow.meaning : ow.word) + '</span>' + mark +
-        '</' + (checked ? 'div' : 'button') + '>';
+      var key = '<span class="opt-key" aria-hidden="true">' + String.fromCharCode(65 + i) + '</span>';
+      if (enMis) {
+        /* 보기 = 단어 + 그 단어의 영영 뜻. 출제 대상 단어 자리에만 다른 단어의 뜻을 붙인다. */
+        var defText = (opts[i] === id && WORD_MAP[pairId]) ? englishDefinition(WORD_MAP[pairId]) : englishDefinition(ow);
+        cls += ' opt-pair';
+        html += '<' + (checked ? 'div' : 'button') + ' class="' + cls + '"' +
+          (checked ? '' : ' data-action="pick-option" data-opt="' + i + '"') + '>' + key +
+          '<span class="opt-pair-body"><span class="opt-word">' + esc(ow.word) + '</span>' +
+          '<span class="opt-def">' + esc(defText) + '</span></span>' + mark +
+          '</' + (checked ? 'div' : 'button') + '>';
+      } else {
+        html += '<' + (checked ? 'div' : 'button') + ' class="' + cls + '"' +
+          (checked ? '' : ' data-action="pick-option" data-opt="' + i + '"') + '>' + key +
+          '<span class="opt-word">' + esc((meaningQuiz || w2m) ? ow.meaning : ow.word) + '</span>' + mark +
+          '</' + (checked ? 'div' : 'button') + '>';
+      }
     }
     html += '</div>';
 
     if (checked) {
       var nextLabel = session.lastLabel || '';
+      var targetDef = englishDefinition(w);
+      var pairWord = (enMis && WORD_MAP[pairId]) ? WORD_MAP[pairId] : null;
       if (wrong) {
         var why;
         if (finalAttempt) {
@@ -4216,12 +4497,21 @@
         }
         html += '<div class="fb bad"><span aria-hidden="true">✕</span>' +
           '<span>정답은 <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + why + '</span></div>';
+        if (enMis && targetDef) {
+          html += '<p class="fb-def">' + (pairWord ? '보기에 붙은 뜻은 <b>' + esc(pairWord.word) + '</b>의 것이에요. ' : '') +
+            '<b>' + esc(w.word) + '</b>의 영영 뜻 · “' + esc(targetDef) + '”</p>';
+        }
       } else {
         html += '<div class="fb ok"><span aria-hidden="true">✓</span>' +
-          '<span>' + (m2w
+          '<span>' + (enMis
             ? '정답 · <b class="fb-word">' + esc(w.word) + '</b> <span class="fb-mean">' + esc(w.meaning) + '</span>'
-            : '정답 · <b>' + esc(w.meaning) + '</b>') +
+            : (m2w
+              ? '정답 · <b class="fb-word">' + esc(w.word) + '</b> <span class="fb-mean">' + esc(w.meaning) + '</span>'
+              : '정답 · <b>' + esc(w.meaning) + '</b>')) +
           (nextLabel ? ' · 다음 복습 ' + esc(nextLabel) : '') + '</span></div>';
+        if (enMis && targetDef) {
+          html += '<p class="fb-def"><b>' + esc(w.word) + '</b>의 영영 뜻 · “' + esc(targetDef) + '”</p>';
+        }
       }
       /* 완성된 예문을 다시 들으며 밑줄 따라 읽기 */
       if (!meaningQuiz && sent.en) {
@@ -4594,6 +4884,8 @@
     session.lastRequeued = false;
     session.picked = null;
     session.options = null;
+    session.enPair = '';
+    session.optStyle = '';
     session.result = null;
     session.checked = false;
     session.saved = false;
@@ -5346,6 +5638,7 @@
         b.last = (session && session.timeout) ? 'timeout' : 'miss';
         if (session && session.timeout) b.timeouts = (b.timeouts || 0) + 1;
       }
+      sfxPlay((session && session.timeout) ? 'timeout' : 'miss');
       return;
     }
     b.combo += 1;
@@ -5382,6 +5675,12 @@
       if (b.hp < b.maxhp) { b.hp += 1; b.healed = true; }   /* 몬스터를 쓰러뜨리면 하트 1칸 회복 */
     }
     if (lvUp) b.levelUp = lvUp;
+    /* 🔊 효과음 — 처치·레벨업은 팡파레, FAST 는 맑은 상승음, 그 밖에는 짧은 타격음. */
+    if (b.last === 'kill') sfxPlay('kill');
+    else if (session && session.ttFast) sfxPlay('fast');
+    else sfxPlay('hit');
+    if (b.combo === 3 || b.combo === 6 || b.combo === 10) sfxPlay('combo');
+    if (lvUp && b.last !== 'kill') sfxPlay('levelup');
     saveSettings();
   }
 
@@ -5680,12 +5979,15 @@
   var TT_FAST_MIN_MS = 5000;    /* 다만 최소 5초는 보장한다 */
   var TT_TICK = 100;
 
-  var tt = { key: '', total: 0, left: 0, running: false, last: 0, timer: null };
+  var tt = { key: '', total: 0, left: 0, running: false, last: 0, lastSec: -1, timer: null };
 
   function ttOn() { return settings.rpgTimer !== false; }
-  /* 읽을 예문이 없는 문제(1회 복습 · 뜻 → 영어)는 자동재생이 켜져 있어도 기본 12초. */
+  /* 읽을 예문이 없는 문제(1회 복습 · 뜻 → 영어, 4회 복습 · 영어 → 뜻)는 자동재생이 켜져 있어도 기본 12초.
+     5회 복습(영영 뜻 찾기)은 보기 4쌍을 읽어야 해서 15초를 준다. */
   function ttTotalMs() {
-    var readsSentence = !(session && session.phase === 'recall' && modeAt(session, session.recallIndex) === 'm2w');
+    var mode = (session && session.phase === 'recall') ? modeAt(session, session.recallIndex) : '';
+    if (mode === 'en_mismatch') return TT_TTS_SEC * 1000;
+    var readsSentence = !(mode === 'm2w' || mode === 'w2m');
     return (settings.autoSpeak && readsSentence ? TT_TTS_SEC : TT_BASE_SEC) * 1000;
   }
   function ttNow() {
@@ -5717,6 +6019,7 @@
       tt.total = ttTotalMs();
       tt.left = tt.total;
       tt.last = ttNow();
+      tt.lastSec = Math.ceil(tt.total / 1000);
     }
     if (!tt.running) {
       tt.running = true;
@@ -5735,6 +6038,12 @@
     tt.last = now;
     if (!(dt > 0)) return;
     tt.left -= dt;
+    /* 남은 3·2·1초마다 가벼운 틱 — 마지막 3초를 알려 준다. */
+    var secNow = Math.ceil(Math.max(0, tt.left) / 1000);
+    if (secNow !== tt.lastSec) {
+      tt.lastSec = secNow;
+      if (secNow >= 1 && secNow <= 3) sfxPlay('tick');
+    }
     if (tt.left <= 0) {
       tt.left = 0;
       ttPaint();
@@ -6214,6 +6523,8 @@
       '<span>⚡ 콤보 · 타임어택</span><span class="switch' + (ttOn() ? ' on' : '') + '"><i></i></span></button>';
     html += '<button class="setting-row" data-action="toggle-rpg" aria-pressed="' + (settings.rpgFx !== false ? 'true' : 'false') + '">' +
       '<span>몬스터 배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
+    html += '<button class="setting-row" data-action="toggle-sfx" aria-pressed="' + (settings.sfx !== false ? 'true' : 'false') + '">' +
+      '<span>' + SVG_SOUND + ' 효과음 (정답 · 콤보 · 타임어택)</span><span class="switch' + (settings.sfx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-label">학습 기록</p>';
     if (isPro()) {
       html += '<button class="setting-row" data-action="export-backup"><span>학습 기록 백업 (내보내기)</span><b>JSON</b></button>';
@@ -6659,6 +6970,7 @@
     if (name === 'open-rpg') { openRpg(); return; }
     if (name === 'toggle-rpg') { toggleRpgFx(); return; }
     if (name === 'toggle-timer') { toggleRpgTimer(); return; }
+    if (name === 'toggle-sfx') { toggleSfx(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }
     if (name === 'apply-code') { submitProCode(); return; }
     if (name === 'close-sheet') { closeSheet(); return; }
