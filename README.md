@@ -102,7 +102,7 @@ python3 -m http.server 8000
    를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
 3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
 4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
-5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v7'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v8'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
 
 ## 이용권 동작
 
