@@ -25,9 +25,9 @@
      학습·예문 빈칸 시험·1일차/3일차 단기 복습까지 열려 있습니다. */
   var FREE_WORD_LIMIT = 60;
 
-  /* 판매용 코드는 등록일부터 90일(3개월) 이용권이다. 마스터 코드만 기간 제한이 없다. */
+  /* 판매용 코드는 모두 등록일부터 90일(3개월) 이용권이다.
+     검수용 마스터 코드는 배포본에서 완전히 뺐다 — 코드 원본도, 그 해시도 두지 않는다. */
   var TERM_DAYS = 90;
-  var MASTER_HASH = '724f626bbd2f723185061120fa63e4914b7cfaa2da9ee47f7b6ae1a06bdc4037';
 
   var LICENSE_KEY = 'rv_license';
   var USED_KEY = 'rv_used_codes';
@@ -44,7 +44,6 @@
 
   /* 앱에는 코드 원본이 아니라 SHA-256 해시만 넣는다. 원본 목록은 판매자 보관용 문서에 있다. */
   var PRO_CODE_SHA256 = [
-    '724f626bbd2f723185061120fa63e4914b7cfaa2da9ee47f7b6ae1a06bdc4037',
     '49ebca4704e1345e14033c3c380de0f975af02e038f2401e696533c2cd05f2ba',
     'c09c25220586f57a811d9c8d1ce993226da4c010057669500a8a4e57c26d400a',
     '0edcc24e3e8c60007e51dccd407958c4d178f3ce9bb222e120832e70ee1b5b62',
@@ -181,8 +180,10 @@
   }
   function isPro() {
     if (!license || license.plan !== 'pro') return false;
-    if (PRO_CODE_SHA256.indexOf(license.hash) < 0) return false;
+    /* 이미 기기에 저장된 「기간 제한 없음」 이용권은 그대로 인정한다(새로 넣는 경로는 없다).
+       새로 등록하는 코드는 모두 90일 이용권이라 목록에 있는 해시만 통과한다. */
     if (isLifetime()) return true;
+    if (PRO_CODE_SHA256.indexOf(license.hash) < 0) return false;
     return expiryMs() > nowMs();
   }
   /* 기간이 끝난 이용권(새 코드를 넣어야 하는 상태) */
@@ -230,23 +231,18 @@
       return { ok: false, msg: '코드를 확인해 주세요. 판매처에서 받은 코드를 그대로 입력해야 해요.' };
     }
     var now = new Date();
-    if (h === MASTER_HASH) {
-      license = { plan: 'pro', hash: h, activatedAt: now.toISOString(), lifetime: true };
-    } else {
-      if (usedCodes[h]) {
-        return { ok: false, msg: '이미 사용한 이용권 코드예요(' + fmtDotISO(usedCodes[h].firstAt) + ' 등록). 기간이 끝나면 새 코드를 등록해 주세요.' };
-      }
-      var end = new Date(now.getTime() + TERM_DAYS * 86400000);
-      license = { plan: 'pro', hash: h, activatedAt: now.toISOString(), expiresAt: end.toISOString(), lifetime: false };
-      markCodeUsed(h);
+    if (usedCodes[h]) {
+      return { ok: false, msg: '이미 사용한 이용권 코드예요(' + fmtDotISO(usedCodes[h].firstAt) + ' 등록). 기간이 끝나면 새 코드를 등록해 주세요.' };
     }
+    var end = new Date(now.getTime() + TERM_DAYS * 86400000);
+    license = { plan: 'pro', hash: h, activatedAt: now.toISOString(), expiresAt: end.toISOString(), lifetime: false };
+    markCodeUsed(h);
     STORE.set(LICENSE_KEY, license);
     settings.premium_status = true;
     saveSettings();
     rebuildWords();
     syncProChip();
     renderAllViews();
-    if (isLifetime()) return { ok: true, msg: 'PRO 이용권이 활성화되었어요. 기간 제한 없이 전체 6,000단어가 열립니다.' };
     return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 6,000단어가 열립니다.' };
   }
 
@@ -3866,6 +3862,7 @@
       '빈칸에 들어갈 단어를 4개 보기에서 고르면 바로 채점되고 잠깐 뒤 다음 문제로 넘어가요. 틀린 단어는 오늘 복습으로 들어가 세션 끝에 최대 두 번 더 시험 쳐요(한 단어 3회까지). 3번 틀리면 1일차 복습으로 넘겨요. ' +
       '일자를 탭하면 그 구간의 단어를 모아 보거나 바로 복습할 수 있어요. ' +
       '1일차는 뜻 → 영어, 7일차는 배운 것과 다른 새 예문 빈칸으로 한 번 더 확인해요.</p>';
+    html += legalFooterHTML();
 
     document.getElementById('view-home').innerHTML = html;
   }
@@ -6369,7 +6366,7 @@
         '<h2 class="pro-title">' + (isLifetime() ? 'PRO 이용권 · 기간 제한 없음' : 'PRO 이용 중 · 남은 기간 D-' + daysLeft()) + '</h2>' +
         '<p class="pro-sub">전체 ' + numTxt(baseWordCount()) + '단어와 모든 기능이 열려 있어요.' +
         (isLifetime()
-          ? '<br>마스터 코드 · 만료일 없음'
+          ? '<br>기간 제한 없음 · 만료일 없음'
           : (licenseExpiryText() ? '<br>' + licenseExpiryText() + '까지 · 등록일 ' + licenseDateText() : '')) +
         '</p></div></div>';
     }
@@ -6394,7 +6391,7 @@
   function proBuyHTML() {
     if (isPro()) return '';
     if (PRO_BUY_URL) {
-      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 9,900원)</a>';
+      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 19,900원)</a>';
     }
     return '<div class="pro-soon"><b>판매처 연결 준비 중입니다</b>' +
       '<span>3개월(90일) 이용권입니다. 크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
@@ -6419,7 +6416,7 @@
     if (isPro()) {
       html += '<p class="sheet-note">' +
         (isLifetime()
-          ? '마스터 코드로 등록된 이용권이라 기간 제한이 없어요. '
+          ? '기간 제한 없는 이용권으로 등록되어 있어요. '
           : '이용권은 이 기기의 브라우저에 저장되어 ' + licenseExpiryText() + '까지 열립니다(남은 기간 D-' + daysLeft() + '). 기간이 끝나면 새 코드를 등록해 주세요. ') +
         '학습 기록은 설정의 JSON 백업으로 옮길 수 있어요.</p>';
     } else if (licenseExpired()) {
@@ -6428,6 +6425,10 @@
     } else {
       html += '<p class="sheet-note">무료 체험 기록은 그대로 남아 있어요. 3개월 이용권을 등록하면 이어서 전체 단어를 배울 수 있습니다.</p>';
     }
+    html += '<div class="legal-links in-sheet">' +
+      '<button class="link" data-action="open-terms">이용약관 · 환불정책</button>' +
+      '<span class="dot" aria-hidden="true">·</span>' +
+      '<button class="link" data-action="open-privacy">개인정보 처리방침</button></div>';
     return html;
   }
 
@@ -6573,6 +6574,78 @@
       '</section>';
   }
 
+  /* ═══════════════ 10-b. 이용약관·환불정책 / 개인정보 처리방침 ═══════════════ */
+
+  function legalFooterHTML() {
+    return '<div class="legal-foot">' +
+      '<div class="legal-links">' +
+      '<button class="link" data-action="open-terms">이용약관 · 환불정책</button>' +
+      '<span class="dot" aria-hidden="true">·</span>' +
+      '<button class="link" data-action="open-privacy">개인정보 처리방침</button>' +
+      '</div>' +
+      '<p class="legal-copy">RECALL VOCAB · 운영 안이솔 · 문의 parkpureun419@gmail.com</p>' +
+      '</div>';
+  }
+
+  function termsDocHTML() {
+    return '<p class="doc-lead">RECALL VOCAB(이하 “서비스”)를 이용해 주셔서 감사합니다. 아래 내용은 서비스 이용 조건과 3개월 이용권의 환불 기준입니다.</p>' +
+      '<h4>1. 서비스</h4>' +
+      '<p>서비스명 <b>RECALL VOCAB</b> · 운영 <b>안이솔</b> · 문의 <b>parkpureun419@gmail.com</b><br>' +
+      '에빙하우스 망각곡선에 맞춰 1·3·7·14·30일 복습으로 영어 단어 6,000개를 외우는 웹앱입니다.</p>' +
+      '<h4>2. 이용권(유료 서비스)</h4>' +
+      '<p>· <b>PRO 3개월 이용권(90일) · 19,900원</b>. 코드를 등록한 날부터 90일이고, 화면에 남은 기간(D-00)이 표시됩니다.<br>' +
+      '· 기간이 끝나면 무료 체험(기초 60단어)으로 돌아가며, 학습 기록은 그대로 남습니다.<br>' +
+      '· 코드는 기기 1대 기준으로 등록되고, 같은 기기에서 이미 쓴 코드는 다시 등록할 수 없습니다.<br>' +
+      '· 코드는 판매처에서만 구입할 수 있고 재판매·공유는 금지됩니다.</p>' +
+      '<h4>3. 환불 정책</h4>' +
+      '<p>· <b>코드를 발송하기 전, 또는 코드를 입력해 활성화하기 전</b>에는 전액 환불해 드립니다.<br>' +
+      '· <b>코드를 입력해 활성화한 뒤</b>에는 디지털 콘텐츠의 특성상 환불이 제한됩니다.<br>' +
+      '· 다만 <b>서비스 오류·미작동</b>으로 이용하지 못한 경우에는 확인 후 전액 환불하거나 새 코드로 다시 발급해 드립니다.<br>' +
+      '· 환불 요청: <b>parkpureun419@gmail.com</b> 으로 결제일·결제 금액·받은 코드(또는 입금자명)를 적어 보내 주세요. 영업일 3일 안에 답변드리고, 확인되면 결제한 수단(카카오페이)으로 환불합니다.</p>' +
+      '<h4>4. 이용자의 의무</h4>' +
+      '<p>· 코드를 복제·변조·재판매하거나 서비스를 역설계·복제해 재배포하는 행위는 금지됩니다.<br>' +
+      '· 학습 기록은 기기 브라우저에 저장되므로, 브라우저 데이터를 지우거나 기기를 바꾸면 기록이 사라질 수 있습니다(PRO는 JSON 백업 제공).</p>' +
+      '<h4>5. 서비스 변경·중단</h4>' +
+      '<p>· 기능 개선이나 점검으로 내용이 바뀔 수 있고, 중요한 변경은 앱 화면에서 알려 드립니다.<br>' +
+      '· 이용권 기간 중 서비스가 영구히 종료되면 남은 기간에 비례해 환불해 드립니다.</p>' +
+      '<p class="doc-date">시행일 2026-12-09 · RECALL VOCAB (운영 안이솔)</p>';
+  }
+
+  function privacyDocHTML() {
+    return '<p class="doc-lead">RECALL VOCAB는 학습에 필요한 최소한의 정보만 다룹니다. 학습 기록은 서버로 보내지 않고 이용자 기기의 브라우저에만 저장합니다.</p>' +
+      '<h4>1. 수집하는 정보</h4>' +
+      '<p>· <b>학습 기록</b>(외운 단어, 시험·복습 결과, 복습 일정, 설정, 내 단어): 서버가 아닌 이용자 기기의 브라우저 저장소(localStorage)에만 저장되며, 운영자는 이 기록을 볼 수 없습니다.<br>' +
+      '· <b>이용권 구매 정보</b>(구글 폼 신청 시): 이름 또는 닉네임, 이메일 또는 연락처, 입금자명 — 이용권 코드 발급과 만료·이용 안내를 위해서만 받습니다.</p>' +
+      '<h4>2. 이용 목적</h4>' +
+      '<p>· 이용권 코드 발급, 입금 확인, 만료 안내, 환불·문의 응대.</p>' +
+      '<h4>3. 보유 기간과 파기</h4>' +
+      '<p>· 구매 정보는 코드 발급과 안내(만료 안내)가 끝나면 지체 없이 파기합니다. 파일·메시지로 받은 정보도 함께 삭제합니다.<br>' +
+      '· 기기에 저장된 학습 기록은 이용자가 브라우저 데이터를 지우거나 앱의 백업·초기화를 쓰면 바로 사라집니다.</p>' +
+      '<h4>4. 제3자 제공·위탁</h4>' +
+      '<p>· 수집한 정보를 판매하거나 제3자에게 제공하지 않으며, 법령에 따라 요구되는 경우에만 제출합니다.<br>' +
+      '· 신청 접수는 Google Forms, 결제는 카카오페이를 통해 이루어지고, 각 서비스의 개인정보 처리방침이 함께 적용됩니다.</p>' +
+      '<h4>5. 이용자의 권리</h4>' +
+      '<p>· 자신의 구매 정보에 대한 열람·정정·삭제를 <b>parkpureun419@gmail.com</b> 으로 요청할 수 있고, 요청을 받으면 지체 없이 처리합니다.</p>' +
+      '<h4>6. 쿠키·광고</h4>' +
+      '<p>· 자체 쿠키를 쓰지 않고 광고·추적 도구도 넣지 않았습니다. 브라우저 저장소는 학습 기록과 설정을 담는 데만 씁니다.</p>' +
+      '<h4>7. 아동의 개인정보</h4>' +
+      '<p>· 만 14세 미만 아동의 개인정보를 알면서 수집하지 않으며, 보호자 요청이 있으면 바로 삭제합니다.</p>' +
+      '<p class="doc-date">시행일 2026-12-09 · 문의 parkpureun419@gmail.com</p>';
+  }
+
+  function openLegalSheet(kind) {
+    var privacy = (kind === 'privacy');
+    sheetMode = privacy ? 'privacy' : 'terms';
+    document.getElementById('sheet-title').textContent = privacy ? '개인정보 처리방침' : '이용약관 · 환불정책';
+    document.getElementById('sheet-body').innerHTML = (privacy ? privacyDocHTML() : termsDocHTML()) +
+      '<div class="legal-links in-sheet">' +
+      (privacy
+        ? '<button class="link" data-action="open-terms">이용약관 · 환불정책 보기</button>'
+        : '<button class="link" data-action="open-privacy">개인정보 처리방침 보기</button>') +
+      '</div>';
+    showSheet();
+  }
+
   /* ═══════════════ 10. 시트 ═══════════════ */
 
   function showSheet() {
@@ -6716,6 +6789,9 @@
       html += '<button class="setting-row locked-row" data-action="open-pro" data-feature="backup"><span>' + SVG_LOCK + ' 학습 기록 백업 · 복원</span><b>PRO</b></button>';
       html += '<p class="sheet-note">백업·복원은 3개월 이용권(PRO)에 들어 있어요. 무료 체험 기록은 이 기기에 그대로 저장됩니다.</p>';
     }
+    html += '<p class="sheet-label">약관 · 정책</p>';
+    html += '<button class="setting-row" data-action="open-terms"><span>이용약관 · 환불정책</span><b>보기 ›</b></button>';
+    html += '<button class="setting-row" data-action="open-privacy"><span>개인정보 처리방침</span><b>보기 ›</b></button>';
     html += '<p class="sheet-note">한 번에 ' + target + '개까지 새 단어를 배정하고, 다 배우면 ' + target + '개를 한 번에 예문 빈칸 테스트로 확인해요. ' +
       '틀린 단어는 오늘 복습으로 들어가고, 세션 끝에 최대 두 번 더 시험 쳐요(한 단어 3회까지). 3번 틀리면 1일차 복습으로 넘겨요. ' +
       (isPro()
@@ -7162,6 +7238,8 @@
     if (name === 'toggle-timer') { toggleRpgTimer(); return; }
     if (name === 'toggle-sfx') { toggleSfx(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }
+    if (name === 'open-terms') { openLegalSheet('terms'); return; }
+    if (name === 'open-privacy') { openLegalSheet('privacy'); return; }
     if (name === 'apply-code') { submitProCode(); return; }
     if (name === 'close-sheet') { closeSheet(); return; }
     if (name === 'test-word') { startSingleWord(el.getAttribute('data-word')); return; }
