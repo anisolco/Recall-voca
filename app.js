@@ -3328,14 +3328,12 @@
       playIcon = SVG_HEART;
     }
 
-    var reviewMini = p.due
-      ? '<button class="ts-mini" data-action="start-review">복습만 · ' + p.due + '개</button>'
-      : '';
-    var newMini = p.fresh
-      ? '<button class="ts-mini" data-action="start-new">새 단어만 · ' + p.fresh + '개</button>'
-      : '';
-    var miniRow = (reviewMini || newMini)
-      ? '<div class="ts-mini-row">' + reviewMini + newMini + '</div>'
+    /* 보조 시작 버튼은 둘 다 있을 때만: 하나만 남으면 큰 버튼이 그 역할을 한다. */
+    var miniRow = (p.due && p.fresh)
+      ? '<div class="ts-mini-row">' +
+        '<button class="ts-mini" data-action="start-review">복습만 · ' + p.due + '개</button>' +
+        '<button class="ts-mini" data-action="start-new">새 단어만 · ' + p.fresh + '개</button>' +
+        '</div>'
       : '';
 
     var html = '';
