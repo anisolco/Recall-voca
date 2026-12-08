@@ -1099,6 +1099,8 @@
       rpgBestCombo: 0,
       rpgDex: {},
       rpgFx: true,
+      /* ⚡ 타임어택 — 문제마다 제한 시간을 둘지(기본 ON). */
+      rpgTimer: true,
       settingsRev: 0
     };
     if (saved && typeof saved === 'object') {
@@ -1131,6 +1133,7 @@
         settings.rpgDex = saved.rpgDex;
       }
       if (typeof saved.rpgFx === 'boolean') settings.rpgFx = saved.rpgFx;
+      if (typeof saved.rpgTimer === 'boolean') settings.rpgTimer = saved.rpgTimer;
       if (typeof saved.settingsRev === 'number') settings.settingsRev = saved.settingsRev;
     }
     /* 개편 전에 저장된 기본값(10개)은 새 기본값 20개로 읽는다. 페이지 로드 때는 저장하지 않는다. */
@@ -2770,6 +2773,10 @@
     if (Object.prototype.toString.call(s.wrongIds) !== '[object Array]') s.wrongIds = [];
     if (typeof s.lastRequeued !== 'boolean') s.lastRequeued = false;
     if (typeof s.lastFinal !== 'boolean') s.lastFinal = false;
+    /* ⚡ 타임어택 — 예전 세션에는 없다. */
+    if (typeof s.timeout !== 'boolean') s.timeout = false;
+    if (typeof s.ttFast !== 'boolean') s.ttFast = false;
+    if (typeof s.ttLeftMs !== 'number' || s.ttLeftMs < 0) s.ttLeftMs = 0;
     if (typeof s.graded !== 'number') s.graded = 0;
     if (typeof s.correct !== 'number') s.correct = 0;
     if (!s.seen || typeof s.seen !== 'object') s.seen = {};
@@ -3677,7 +3684,7 @@
 
   function renderLearn() {
     var view = document.getElementById('view-learn');
-    if (!session) { view.innerHTML = idleHTML(); autoSpeakAfterRender(); return; }
+    if (!session) { ttStop(); view.innerHTML = idleHTML(); autoSpeakAfterRender(); return; }
     if (session.phase === 'learn') view.innerHTML = learnHTML();
     else if (session.phase === 'recall') view.innerHTML = recallHTML();
     else view.innerHTML = doneHTML();
@@ -3686,6 +3693,8 @@
     if (session.phase === 'recall' && session.checked && !autoNext.pending) {
       armAutoNext(session.result === 'wrong');
     }
+    /* 새 문제면 제한 시간을 만땅에서 다시 시작하고, 피드백 중이면 멈춘다. */
+    ttSync();
   }
 
   function idleHTML() {
@@ -3994,6 +4003,7 @@
     html += '<div class="view-head"><h1>회상 테스트</h1><p class="sub">' + sub + '</p></div>';
     html += autoChipHTML();
     html += rpgArenaHTML();
+    html += ttBarHTML();
     html += rpgFlashHTML();
     if (isRetest) {
       html += '<div class="retest-banner"><b>' + attemptTag + '</b>' +
@@ -4302,6 +4312,8 @@
     if (!session || session.phase !== 'recall' || session.checked) return;
     /* 이전 문제의 자동 전환 타이머가 남아 있으면 먼저 정리한다. */
     cancelAutoNext();
+    /* ⚡ 남은 시간으로 FAST 보너스를 판정하고 시계를 멈춘다. */
+    ttOnPick();
     var id = session.recallQueue[session.recallIndex];
     var opts = session.options || [];
     var picked = opts[idx];
@@ -4405,7 +4417,7 @@
 
   function advanceRecall(grade, isRetest, requeue) {
     cancelAutoNext();
-    if (session && session.rpg) { session.rpg.last = ''; session.rpg.banner = ''; session.rpg.dmg = 0; }
+    if (session && session.rpg) { session.rpg.last = ''; session.rpg.banner = ''; session.rpg.dmg = 0; session.rpg.speed = 0; }
     var passedNow = !!(grade && grade !== 'again');
     var wasFinal = !!session.lastFinal;
     session.lastFinal = false;
@@ -4415,6 +4427,9 @@
     session.result = null;
     session.checked = false;
     session.saved = false;
+    session.timeout = false;
+    session.ttFast = false;
+    session.ttLeftMs = 0;
 
     if (session.recallIndex + 1 < session.recallQueue.length) {
       session.recallIndex = session.recallIndex + 1;
@@ -5074,7 +5089,7 @@
   function rpgNewBattle() {
     return { q: -1, mon: null, hp: RPG_HEART_MAX, maxhp: RPG_HEART_MAX, combo: 0, peakCombo: 0,
       kills: 0, bossKills: 0, exp: 0, coins: 0, last: '', dmg: 0, mult: 1, levelUp: 0,
-      revived: 0, banner: '' };
+      revived: 0, banner: '', speed: 0, fastHits: 0, timeouts: 0 };
   }
 
   function rpgBattle() {
@@ -5091,6 +5106,9 @@
     if (typeof b.coins !== 'number') b.coins = 0;
     if (typeof b.last !== 'string') b.last = '';
     if (typeof b.banner !== 'string') b.banner = '';
+    if (typeof b.speed !== 'number' || b.speed < 0) b.speed = 0;
+    if (typeof b.fastHits !== 'number') b.fastHits = 0;
+    if (typeof b.timeouts !== 'number') b.timeouts = 0;
     if (typeof b.mult !== 'number' || b.mult < 1) b.mult = 1;
     if (!b.mon || typeof b.mon !== 'object' || typeof b.mon.hp !== 'number' ||
         typeof b.mon.max !== 'number' || !b.mon.max) b.mon = null;
@@ -5155,7 +5173,8 @@
         b.last = 'revive';
         b.revived = (b.revived || 0) + 1;
       } else {
-        b.last = 'miss';
+        b.last = (session && session.timeout) ? 'timeout' : 'miss';
+        if (session && session.timeout) b.timeouts = (b.timeouts || 0) + 1;
       }
       return;
     }
@@ -5166,7 +5185,10 @@
     }
     var mult = b.combo >= 6 ? 3 : (b.combo >= 3 ? 2 : 1);
     b.mult = mult;
-    b.dmg = RPG_HIT * mult;
+    /* ⚡ FAST! 추가 데미지 — 콤보 배율과 함께 들어간다. */
+    b.speed = (session && session.ttFast) ? TT_SPEED_DMG : 0;
+    if (b.speed) b.fastHits = (b.fastHits || 0) + 1;
+    b.dmg = (RPG_HIT + b.speed) * mult;
     b.last = mult > 1 ? 'crit' : 'hit';
     if (b.mon) b.mon.hp = Math.max(0, b.mon.hp - b.dmg);
     expGain = mult > 1 ? 12 : 8;
@@ -5225,7 +5247,10 @@
 
   function rpgComboChip(b) {
     if (!b.combo) return '<span class="ar-combo">READY</span>';
-    return '<span class="ar-combo' + (b.combo >= 3 ? ' hot' : '') + '">COMBO ' + b.combo + '</span>';
+    /* 3 · 6 · 10연속에서 배지가 한 단계씩 화려해진다. */
+    var tier = b.combo >= 10 ? ' ultra' : (b.combo >= 6 ? ' blaze' : (b.combo >= 3 ? ' hot' : ''));
+    return '<span class="ar-combo' + tier + '">COMBO ' + b.combo +
+      (b.combo >= 10 ? '<i>MAX</i>' : '') + '</span>';
   }
 
   function rpgArenaHTML() {
@@ -5249,7 +5274,8 @@
         '</section>';
     }
 
-    var cls = 'arena' + (m.boss ? ' boss' : '') + (b.last ? ' ar-' + b.last : '');
+    var cls = 'arena' + (m.boss ? ' boss' : '') + (b.last ? ' ar-' + b.last : '') +
+      ((b.speed > 0 && (b.last === 'hit' || b.last === 'crit' || b.last === 'kill')) ? ' ar-fast' : '');
     var html = '<section class="' + cls + '" aria-label="몬스터 배틀 · ' + esc(m.name) + ' 체력 ' + pct + '%">';
     html += '<div class="ar-top">' +
       '<span class="ar-kicker">BATTLE <b>WAVE ' + (b.kills + 1) + '</b></span>' +
@@ -5275,12 +5301,17 @@
 
     html += '<div class="ar-pops" aria-hidden="true">';
     if (b.last === 'hit' || b.last === 'crit') {
-      html += '<span class="ar-pop dmg' + (b.last === 'crit' ? ' crit' : '') + '">-' + b.dmg + '!</span>';
+      html += '<span class="ar-pop dmg' + (b.last === 'crit' ? ' crit' : '') + '">-' + b.dmg + '!' +
+        (b.speed > 0 ? '<em class="dmg-fast">FAST +' + b.speed + '</em>' : '') + '</span>';
     }
     if (b.last === 'crit') html += '<span class="ar-pop critlbl">CRITICAL! x' + b.mult + '</span>';
     if (b.last === 'kill') html += '<span class="ar-pop kill">처치!</span>';
     if (b.last === 'miss') {
       html += '<span class="ar-pop counter">반격!</span><span class="ar-pop hpdown">-1</span>';
+    }
+    if (b.last === 'timeout') {
+      html += '<span class="ar-pop counter">선제 반격!</span><span class="ar-pop hpdown">-1</span>' +
+        '<span class="ar-pop tolose">시간 초과!</span>';
     }
     if (b.last === 'revive') {
       html += '<span class="ar-pop revive">부활!</span>';
@@ -5307,6 +5338,10 @@
       parts.push('<b>' + esc(b.mon ? b.mon.name : '몬스터') + ' 처치!</b>' +
         (m ? ' +' + m.exp + ' EXP · +' + m.coin + ' COIN' : ''));
       if (b.healed) parts.push('하트 회복');
+    }
+    if (b.last === 'timeout') {
+      cls = 'timeout';
+      parts.push('<b>시간 초과!</b> 몬스터가 선제 반격했어요 — 하트 1칸을 잃고 콤보가 초기화됐어요. 이 단어는 세션 끝에 다시 물어봐요.');
     }
     if (b.last === 'revive') {
       cls = 'revive';
@@ -5380,6 +5415,8 @@
     }
     html += '</div>';
     html += '<p class="sheet-note">보스는 재시험(오답) 문제와 세션 마지막 문제에 등장해요. 14·30일 장기기억 단어는 \'30일 암흑기사\'가 나와요.</p>';
+    html += '<button class="setting-row" data-action="toggle-timer" aria-pressed="' + (ttOn() ? 'true' : 'false') + '" style="margin-top:8px;">' +
+      '<span>⚡ 타임어택</span><span class="switch' + (ttOn() ? ' on' : '') + '"><i></i></span></button>';
     html += '<button class="setting-row" data-action="toggle-rpg" aria-pressed="' + (settings.rpgFx !== false ? 'true' : 'false') + '" style="margin-top:8px;">' +
       '<span>배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-note">연출을 끄면 문제 화면 위에 얇은 전투 상태 줄만 남아 조용히 집중할 수 있어요. 학습 기록과 복습 일정은 그대로예요.</p>';
@@ -5414,6 +5451,8 @@
         '<span>처치 <b>' + b.kills + '</b></span>' +
         '<span>보스 <b>' + (b.bossKills || 0) + '</b></span>' +
         '<span>최고 콤보 <b>' + (b.peakCombo || 0) + '</b></span>' +
+        (b.fastHits ? '<span>FAST <b>' + b.fastHits + '</b></span>' : '') +
+        (b.timeouts ? '<span>시간 초과 <b>' + b.timeouts + '</b></span>' : '') +
         '<span>EXP <b>+' + rpgNum(b.exp) + '</b></span>' +
         '<span>COIN <b>+' + rpgNum(b.coins) + '</b></span>' +
       '</div>';
@@ -5455,6 +5494,191 @@
       '</section>';
     return html;
   }
+
+  /* ═══════════════ 9-d. ⚡ 콤보 · 타임어택 ═══════════════
+     회상 테스트 문제마다 제한 시간을 두고, 남은 시간이 넉넉할 때 맞히면 FAST 추가 데미지를 준다.
+     학습 저장·복습 일정·3회 재시험 규칙은 그대로 두고, 채점 순간에 시간만 얹는다.
+     - 기본 12초, 발음 자동재생이 켜져 있으면 15초(읽을 여유)
+     - 제한 시간의 앞 40%(최소 5초) 안에 정답 → FAST! +15 데미지(콤보 배율과 합산)
+     - 0초가 되면 시간 초과 → 몬스터 선제 반격(하트 1칸 -1 · 콤보 초기화) · 오답으로 재시험 큐에 들어간다
+     - 정답 공개(피드백) 중, 시트가 열린 동안, 앱이 화면 밖일 때는 시간이 멈춘다 */
+
+  var TT_SPEED_DMG = 15;        /* FAST! 추가 데미지 */
+  var TT_BASE_SEC = 12;         /* 기본 제한 시간 */
+  var TT_TTS_SEC = 15;          /* 자동재생이 켜져 있을 때 */
+  var TT_FAST_RATIO = 0.4;      /* 제한 시간의 앞 40% 안에 맞히면 FAST */
+  var TT_FAST_MIN_MS = 5000;    /* 다만 최소 5초는 보장한다 */
+  var TT_TICK = 100;
+
+  var tt = { key: '', total: 0, left: 0, running: false, last: 0, timer: null };
+
+  function ttOn() { return settings.rpgTimer !== false; }
+  function ttTotalMs() { return (settings.autoSpeak ? TT_TTS_SEC : TT_BASE_SEC) * 1000; }
+  function ttNow() {
+    return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  }
+  function ttKeyOf() {
+    if (!session || session.phase !== 'recall' || !session.recallQueue) return '';
+    var id = session.recallQueue[session.recallIndex] || '';
+    return (session.sid || 'r') + '|' + session.recallIndex + '|' + id + '|' + session.recallQueue.length;
+  }
+  /* 피드백(정답 공개)·시트·화면 밖에서는 시간이 흐르지 않는다. */
+  function ttHeld() {
+    if (!session || session.phase !== 'recall' || session.checked || sheetMode) return true;
+    if (typeof document !== 'undefined' && document.hidden) return true;
+    return false;
+  }
+
+  function ttStop() {
+    tt.running = false;
+    if (tt.timer) { clearInterval(tt.timer); tt.timer = null; }
+  }
+
+  /* 화면이 그려질 때마다 부른다 — 새 문제면 만땅에서 다시 시작한다. */
+  function ttSync() {
+    var key = ttKeyOf();
+    if (!key || !ttOn() || ttHeld()) { ttStop(); return; }
+    if (tt.key !== key) {
+      tt.key = key;
+      tt.total = ttTotalMs();
+      tt.left = tt.total;
+      tt.last = ttNow();
+    }
+    if (!tt.running) {
+      tt.running = true;
+      tt.last = ttNow();
+      tt.timer = setInterval(ttTick, TT_TICK);
+    }
+  }
+
+  function ttTick() {
+    if (!tt.running) return;
+    var bar = document.getElementById('tt');
+    if (!bar) { ttStop(); return; }
+    if (ttHeld()) { tt.last = ttNow(); return; }     /* 일시정지 — 흐른 시간을 버린다 */
+    var now = ttNow();
+    var dt = now - tt.last;
+    tt.last = now;
+    if (!(dt > 0)) return;
+    tt.left -= dt;
+    if (tt.left <= 0) {
+      tt.left = 0;
+      ttPaint();
+      ttStop();
+      ttTimeout();
+      return;
+    }
+    ttPaint();
+  }
+
+  function ttPaint() {
+    var bar = document.getElementById('tt');
+    if (!bar) return;
+    var pct = tt.total ? Math.max(0, Math.min(100, tt.left / tt.total * 100)) : 0;
+    var fill = document.getElementById('tt-fill');
+    if (fill) fill.style.width = pct.toFixed(2) + '%';
+    var sec = document.getElementById('tt-sec');
+    if (sec) sec.textContent = String(Math.ceil(tt.left / 1000));
+    var cls = 'tbar';
+    if (tt.left >= tt.total * (1 - TT_FAST_RATIO)) cls += ' zone';
+    if (tt.left <= 4000) cls += ' warn';
+    if (tt.left <= 2000) cls += ' danger';
+    if (bar.className !== cls) bar.className = cls;
+  }
+
+  /* 남은 시간으로 FAST 여부를 정하고 시계를 세운다. 보기를 고른 순간에 부른다. */
+  function ttOnPick() {
+    if (!session || session.phase !== 'recall' || session.checked) return;
+    var live = (tt.key === ttKeyOf() && tt.total > 0);
+    var total = live ? tt.total : ttTotalMs();
+    var left = live ? tt.left : total;
+    ttStop();
+    session.timeout = false;
+    session.ttTotalMs = total;
+    session.ttLeftMs = Math.max(0, Math.round(left));
+    var elapsed = total - session.ttLeftMs;
+    var fastWindow = Math.max(TT_FAST_MIN_MS, total * TT_FAST_RATIO);
+    session.ttFast = ttOn() && elapsed <= fastWindow;
+  }
+
+  /* 0초 — 몬스터 선제 반격. 보기를 고르지 못했으니 오답으로 채점한다. */
+  function ttTimeout() {
+    if (!session || session.phase !== 'recall' || session.checked) return;
+    if (!ttOn() || ttHeld()) return;
+    var id = session.recallQueue[session.recallIndex];
+    if (!id) return;
+    session.picked = 'timeout';    /* 어떤 보기에도 없는 값 — 오답 표시 없이 정답만 보여 준다 */
+    session.checked = true;
+    session.result = 'wrong';
+    session.timeout = true;
+    session.ttFast = false;
+    session.ttLeftMs = 0;
+    applyGrade('again', true);
+  }
+
+  function ttTimeoutHTML() {
+    return '<div class="tt-timeout">' + SVG_SPARK +
+      '<span><b>시간 초과!</b> 제한 시간 안에 고르지 못했어요. 몬스터가 선제 반격해 하트 1칸을 잃고 콤보가 초기화됐어요. ' +
+      '이 단어는 오늘 복습에 저장하고 세션 끝에 다시 물어봐요.</span></div>';
+  }
+
+  /* 회상 문제 화면 — 배틀 아레나 아래에 붙는 타이머 바 */
+  function ttBarHTML() {
+    if (!session || session.phase !== 'recall') return '';
+    if (!ttOn()) {
+      return '<div class="tbar off" id="tt" aria-label="타임어택 꺼짐 · 시간 제한 없이 풀 수 있어요">' +
+        '<span class="tb-off">' + SVG_SPARK + '타임어택 OFF · 시간 제한 없이 풀어요</span>' +
+        '<button class="tb-chip" data-action="toggle-timer" aria-pressed="false" aria-label="타임어택 켜기">켜기</button></div>';
+    }
+    var live = (tt.key === ttKeyOf() && tt.total > 0);
+    var total = live ? tt.total : ttTotalMs();
+    var checked = !!session.checked;
+    var timedOut = checked && !!session.timeout;
+    var fast = checked && !!session.ttFast;
+    var left;
+    if (timedOut) left = 0;
+    else if (checked) left = Math.max(0, session.ttLeftMs || 0);
+    else left = live ? tt.left : total;
+    var pct = total ? Math.max(0, Math.min(100, left / total * 100)) : 0;
+    var sec = Math.ceil(left / 1000);
+    var cls = 'tbar';
+    var label = 'TIME ATTACK';
+    if (timedOut) { cls += ' timeout'; label = '시간 초과!'; }
+    else if (fast) { cls += ' fast'; label = 'FAST! +' + TT_SPEED_DMG; }
+    else if (left >= total * (1 - TT_FAST_RATIO)) cls += ' zone';
+    else if (left <= 2000) cls += ' danger';
+    else if (left <= 4000) cls += ' warn';
+    var aria = (timedOut ? '시간 초과' : (fast ? 'FAST 보너스' : '타임어택')) + ' · 남은 시간 ' + sec + '초';
+    var html = '<div class="' + cls + '" id="tt" aria-label="' + aria + '" role="timer">';
+    html += '<span class="tb-bolt" aria-hidden="true">⚡</span>';
+    html += '<span class="tb-num"><b id="tt-sec">' + sec + '</b><i>s</i></span>';
+    html += '<span class="tb-track"><i id="tt-fill" style="width:' + pct.toFixed(2) + '%"></i>' +
+      '<em class="tb-mark" aria-hidden="true"></em></span>';
+    html += '<span class="tb-label' + (label === 'TIME ATTACK' ? ' idle' : '') + '">' + label + '</span>';
+    html += '<button class="tb-chip" data-action="toggle-timer" aria-pressed="true" aria-label="타임어택 끄기">ON</button>';
+    html += '</div>';
+    return html;
+  }
+
+  function toggleRpgTimer() {
+    settings.rpgTimer = (settings.rpgTimer === false);
+    saveSettings();
+    if (!settings.rpgTimer) { ttStop(); tt.key = ''; }
+    if (activeTab === 'learn') renderLearn();
+    if (sheetMode === 'settings') {
+      openSettings();
+    } else if (sheetMode === 'rpg') {
+      document.getElementById('sheet-body').innerHTML = rpgSheetHTML();
+    }
+    toast(settings.rpgTimer
+      ? '⚡ 타임어택을 켰어요. 문제마다 제한 시간이 흐르고, 빨리 맞히면 FAST 보너스가 붙어요.'
+      : '타임어택을 껐어요. 시간 제한 없이 천천히 문제를 읽을 수 있어요.');
+  }
+
+  /* 화면이 다시 보이면 시간도 다시 흐른다(돌아왔을 때 남은 시간이 사라지지 않게). */
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { tt.last = ttNow(); ttSync(); }
+  });
 
 
   /* ═══════════════ 9-b. PRO 이용권 화면 ═══════════════ */
@@ -5704,6 +5928,7 @@
     sheetMode = null;
     document.body.style.overflow = '';
     stopSpeech();
+    ttSync();
   }
 
   /* ── 복습 알림 시간 시트 ────────────────────── */
@@ -5817,6 +6042,8 @@
     html += '<button class="setting-row" data-action="toggle-auto" aria-pressed="' + (settings.autoSpeak ? 'true' : 'false') + '">' +
       '<span>' + SVG_SOUND + ' 발음 자동재생</span><span class="switch' + (settings.autoSpeak ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-label">배틀</p>';
+    html += '<button class="setting-row" data-action="toggle-timer" aria-pressed="' + (ttOn() ? 'true' : 'false') + '">' +
+      '<span>⚡ 콤보 · 타임어택</span><span class="switch' + (ttOn() ? ' on' : '') + '"><i></i></span></button>';
     html += '<button class="setting-row" data-action="toggle-rpg" aria-pressed="' + (settings.rpgFx !== false ? 'true' : 'false') + '">' +
       '<span>몬스터 배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-label">학습 기록</p>';
@@ -6260,6 +6487,7 @@
     if (name === 'listen-wrongs') { toggleWrongPlay(); return; }
     if (name === 'open-rpg') { openRpg(); return; }
     if (name === 'toggle-rpg') { toggleRpgFx(); return; }
+    if (name === 'toggle-timer') { toggleRpgTimer(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }
     if (name === 'apply-code') { submitProCode(); return; }
     if (name === 'close-sheet') { closeSheet(); return; }

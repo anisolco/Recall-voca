@@ -1915,6 +1915,122 @@
     .rm-top{font-size:10.5px;}
   }
 
+  /* ── ⚡ 콤보 · 타임어택 HUD ─────────────────── */
+  .tbar{
+    position:relative; z-index:2; display:flex; align-items:center; gap:6px;
+    margin:-6px 0 10px; padding:6px 9px; min-height:27px;
+    border:2px solid #1B2A3D; border-radius:11px; color:#DCEAFB;
+    background:linear-gradient(180deg,#0B1220,#13223F 58%,#1B3068);
+    box-shadow:0 2px 0 var(--bevel-strong), inset 0 1px 0 rgba(255,255,255,.07);
+  }
+  .tbar.off{
+    background:linear-gradient(180deg,#1A2233,#232F45);
+    border-color:#2B3A52;
+  }
+  .tb-bolt{
+    flex:0 0 auto; font-size:11px; line-height:1; color:#FFD46E;
+    filter:drop-shadow(0 0 4px rgba(255,206,90,.55));
+  }
+  .tbar.zone .tb-bolt{animation:ttBolt .9s ease-in-out infinite;}
+  .tbar.warn .tb-bolt,.tbar.danger .tb-bolt{color:#FF9E7A; filter:none;}
+  .tbar.timeout .tb-bolt{color:#FF8CA0; filter:none;}
+  .tb-num{
+    flex:0 0 auto; display:flex; align-items:baseline; gap:1px;
+    font-family:var(--font-mono); font-weight:700; color:#FFFFFF;
+    font-variant-numeric:tabular-nums;
+  }
+  .tb-num b{font-size:13px; line-height:1; letter-spacing:-.02em;}
+  .tb-num i{font-style:normal; font-size:8px; color:#8FB6E8; font-weight:800;}
+  .tbar.warn .tb-num b{color:#FFD46E;}
+  .tbar.danger .tb-num b{color:#FF9E9A;}
+  .tbar.timeout .tb-num b{color:#FF8CA0;}
+  .tb-track{
+    position:relative; flex:1 1 auto; min-width:34px; height:9px; border-radius:4px;
+    background:rgba(8,16,32,.72); border:1px solid rgba(159,192,232,.34);
+    overflow:hidden;
+  }
+  .tb-track > i{
+    display:block; height:100%; width:100%;
+    background:linear-gradient(90deg,#93C5FD,#3B82F6);
+    transition:width .12s linear;
+  }
+  .tbar.zone .tb-track > i{background:linear-gradient(90deg,#FFE9A8,#F5C84C);}
+  .tbar.warn .tb-track > i{background:linear-gradient(90deg,#FFE0A3,#F59E0B);}
+  .tbar.danger .tb-track > i{background:linear-gradient(90deg,#FCA5A5,#DC2626);}
+  .tbar.fast .tb-track > i{background:linear-gradient(90deg,#FFF6D0,#FFC93C); box-shadow:0 0 8px rgba(255,214,110,.9);}
+  .tbar.timeout .tb-track > i{background:#7F1D2B;}
+  .tb-mark{
+    position:absolute; top:-1px; bottom:-1px; left:60%; width:1.5px;
+    background:rgba(255,233,168,.5); pointer-events:none;
+  }
+  .tb-label{
+    flex:0 0 auto; font-family:var(--font-display); font-size:8.5px; letter-spacing:.05em;
+    color:#8FB6E8; white-space:nowrap;
+  }
+  .tbar.fast .tb-label{color:#FFE9A8; animation:ttPop .5s ease-out both;}
+  .tbar.timeout .tb-label{color:#FFB3C0;}
+  .tb-chip{
+    flex:0 0 auto; font-family:var(--font-display); font-size:8.5px; letter-spacing:.02em;
+    color:#0B1220; background:linear-gradient(180deg,#FFE9A8,#F5C84C); border:1px solid #B98A16;
+    border-radius:6px; padding:2px 6px; line-height:1.2;
+  }
+  .tb-chip:active{transform:translateY(1px);}
+  .tbar.off .tb-chip{color:#DCEAFB; background:rgba(255,255,255,.1); border-color:rgba(159,192,232,.4);}
+  .tb-off{
+    flex:1 1 auto; display:flex; align-items:center; gap:5px; min-width:0;
+    font-size:9.5px; font-weight:800; color:#B9D3F5; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis;
+  }
+  .tb-off .px-spark{color:#8FB6E8; flex:0 0 auto;}
+  .tbar.danger{animation:ttShake .5s ease-in-out infinite;}
+  .tbar.timeout{border-color:#7F2233; box-shadow:0 2px 0 #5B1622, 0 0 12px rgba(220,60,90,.35);}
+  .tbar.fast{border-color:#9B7A12; box-shadow:0 2px 0 #7A5D0C, 0 0 12px rgba(255,206,90,.4);}
+  @keyframes ttBolt{0%,100%{opacity:.75; transform:scale(1)}50%{opacity:1; transform:scale(1.12)}}
+  @keyframes ttShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-1.5px)}75%{transform:translateX(1.5px)}}
+  @keyframes ttPop{0%{transform:scale(.8); opacity:0}45%{transform:scale(1.14); opacity:1}100%{transform:scale(1); opacity:1}}
+
+  /* 배틀 팝업 — FAST 추가 데미지 · 시간 초과 · 콤보 달성 */
+  .ar-pop.dmg em.dmg-fast{
+    display:inline-block; margin-top:2px; font-style:normal; font-size:9px; letter-spacing:.06em;
+    color:#FFD46E; background:rgba(11,18,32,.72); border:1px solid rgba(255,212,110,.55);
+    border-radius:3px; padding:1px 4px; text-shadow:0 1px 0 #3B1E00;
+  }
+  .ar-pop.tolose{
+    left:0; right:0; top:13%; text-align:center; font-size:14px; letter-spacing:.06em;
+    color:#FFC9C9; text-shadow:0 2px 0 rgba(80,10,20,.7);
+  }
+  .arena.ar-fast .me-art{animation:arDash .45s cubic-bezier(.2,.9,.25,1) both;}
+  .arena.ar-fast .foe-art{animation:arFlinch .4s .14s ease-out both; filter:drop-shadow(0 0 10px rgba(255,206,90,.75));}
+  .arena.ar-timeout .foe-art{animation:arLunge .5s ease-out both;}
+  .arena.ar-timeout .me-art{animation:arShake .45s .16s ease-out both;}
+
+  /* 콤보 배지 — 3 · 6 · 10연속에서 점점 화려해진다 */
+  .ar-combo.blaze{
+    color:#2A1206; background:linear-gradient(180deg,#FFD8A8,#FF9E5E); border-color:#C2681C;
+    animation:ttPulse .9s ease-in-out infinite;
+  }
+  .ar-combo.ultra{
+    color:#1B0B2A; background:linear-gradient(180deg,#FFE9A8,#FFB3E6 62%,#C7B3FF); border-color:#8A5BD6;
+    box-shadow:0 0 10px rgba(255,180,240,.55); animation:ttPulse .6s ease-in-out infinite;
+  }
+  .ar-combo i{font-style:normal; font-size:7.5px; margin-left:3px; letter-spacing:.08em;}
+  @keyframes ttPulse{0%,100%{opacity:.82; transform:scale(1)}50%{opacity:1; transform:scale(1.05)}}
+
+  .rpg-flash.timeout{color:#8A1F2B; background:#FDF1F3; border-color:#F3C3CB;}
+  .rpg-flash.timeout .px-spark{color:#E05575;}
+
+  @media (max-width:360px){
+    .tbar{gap:5px; padding:5px 7px;}
+    .tb-label{font-size:7.5px;}
+    .tb-label.idle{display:none;}
+    .tb-num b{font-size:12px;}
+    .tb-chip{font-size:8px; padding:2px 5px;}
+    .tb-off{font-size:9px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .tbar,.tbar *,.ar-combo,.ar-pop{animation:none !important;}
+  }
+
 
   /* ═══════════════ 판매용 PRO 이용권 ═══════════════ */
   .pro-chip{
