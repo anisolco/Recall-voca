@@ -163,7 +163,7 @@ PRO 잠금 · 코드 등록 · 90일 표시 · 만료 복귀 · 백업/복원 ·
 1일차 단어만 뜻 → 영어로 나오는지, 3·7·14·30일차와 새 학습은 예문 빈칸인지, 문제 화면에 예문·정답이 새지 않고
 자동재생 TTS가 울리지 않는지(12초), 피드백의 전체 예문·한글 해석·실시간 밑줄 읽기, 재시험 유형 유지,
 RPG 아레나·데미지·FAST 보너스, 복습 일정 저장과 저장 키 보존, 390·320 화면을 확인합니다
-(2026-12-08 기준 `web` 107/107 · `miniapp` 107/107 통과). 스크린샷은 `work/recall-vocab-web/shots/m2w-web/`·`m2w-miniapp/`.
+(2026-12-08 기준 `web` 110/110 · `miniapp` 110/110 통과). 스크린샷은 `work/recall-vocab-web/shots/m2w-web/`·`m2w-miniapp/`.
 
 예문 따라 읽기(실시간 밑줄)는 `python3 work/recall-vocab-web/build/test_reading.py web` —
 음성 엔진이 없는 헤드리스 환경에서 `speechSynthesis`를 가짜로 바꿔 **boundary 경로와 fallback 타이머 경로**를
