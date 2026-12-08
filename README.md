@@ -43,6 +43,8 @@ icons/                홈 화면 아이콘 (딥네이비+실버 하트+'단어 �
 og-image.png          링크 공유 카드 1200×630
 manifest.json         PWA 매니페스트
 sw.js                 오프라인 캐시 (파일 수정 시 CACHE 이름의 v 숫자를 올릴 것)
+robots.txt            검색엔진·AI 크롤러 허용 + 사이트맵 주소
+sitemap.xml           사이트맵 (앱 주소 1개)
 ```
 
 ## 공개 주소
@@ -51,6 +53,18 @@ sw.js                 오프라인 캐시 (파일 수정 시 CACHE 이름의 v �
 - 앱 주소(예정): **https://anisolco.github.io/Recall-voca/** — GitHub Pages를 켜면 이 주소로 열립니다.
 - Pages 켜기: https://github.com/anisolco/Recall-voca/settings/pages → Branch `main` / `/ (root)` → Save
 - `index.html`의 `canonical`·`og:url`·`og:image`, `manifest.json`의 `id`가 위 주소에 맞춰져 있습니다.
+
+## GEO — AI 검색 · 구글 검색 최적화 (2026-12-09)
+
+구글 검색과 AI 검색(ChatGPT·Perplexity·Claude·Gemini·Apple Intelligence)이 이 앱을 정확히 찾아 소개하도록 세팅했습니다. `ISOL SKIN GUIDE`(https://anisolco.github.io/Skin-Care/)와 같은 방식입니다.
+
+- **`robots.txt`** — `User-agent: *`로 전체 허용하고, 주요 AI 크롤러(`GPTBot`·`OAI-SearchBot`·`ChatGPT-User`·`PerplexityBot`·`Perplexity-User`·`ClaudeBot`·`Claude-User`·`Claude-SearchBot`·`Google-Extended`·`Applebot`·`Applebot-Extended`)와 일반 검색엔진(`Googlebot`·`Bingbot`·`Yeti`·`Daumoa`)을 명시 허용. 맨 아래 `Sitemap: https://anisolco.github.io/Recall-voca/sitemap.xml`.
+- **`sitemap.xml`** — 앱 주소 1개(`lastmod` 2026-12-09 · `changefreq` weekly · `priority` 1.0).
+- **`index.html`의 JSON-LD(`@graph`)** — ① `WebSite` ② 운영자 `Person`(안이솔 · 인스타 `minune_living` · 유튜브 `@anisoleco`) ③ `SoftwareApplication`(name `RECALL VOCAB`, applicationCategory `EducationalApplication`, operatingSystem `Web`, featureList: 6,000단어 1·3·7·14·30일 복습 · 발음 3회·예문 2회 자동재생 · 실시간 밑줄 따라 읽기 · 몬스터 보스전 RPG & 콤보 타임어택 등, offers: 무료 체험 0원 + PRO 90일 **19,900원**(구매 구글 폼 주소)) ④ `FAQPage` 4문항(무료 범위 · 1·3·7·14·30일 복습 방식 · 이용권 가격·기간·환불 · 설치와 기록 저장 위치).
+- **`<noscript>` 요약** — 자바스크립트를 실행하지 않는 AI 크롤러도 읽을 수 있게 앱 소개·무료 범위·가격·저장 방식을 본문 텍스트로 4문장 넣었습니다(자바스크립트가 켜지면 보이지 않음).
+- **`canonical`** — `https://anisolco.github.io/Recall-voca/` (기존 그대로).
+- **유지 방법** — JSON-LD·noscript는 `work/recall-vocab-web/build/geo-jsonld.html`·`geo-noscript.html`에 있고, `build.py`가 `HEAD`에 자동으로 끼워 넣습니다. 그래서 `build.py`로 다시 빌드해도 사라지지 않습니다. 문구를 고칠 때는 이 두 파일을 고친 뒤 `python3 work/recall-vocab-web/build/build.py`를 다시 돌리세요.
+- **확인** — 라이브에서 `https://anisolco.github.io/Recall-voca/robots.txt`·`/sitemap.xml`이 200으로 열리고, 구글 리치 결과 테스트(https://search.google.com/test/rich-results)에 앱 주소를 넣으면 SoftwareApplication·FAQ 리치 결과가 잡힙니다. 서치콘솔에 사이트맵을 제출하면 색인 요청이 빨라집니다.
 
 ## 로컬에서 열기
 
@@ -175,7 +189,7 @@ python3 -m http.server 8000
    를 갱신합니다. 그다음 `build.py`를 다시 실행하면 해시가 `app.js`에 들어갑니다.
 3. **앱 다시 만들기**: `python3 work/recall-vocab-web/build/build.py` — 원본 미니앱 `index.html`을 읽어 이 폴더의 `index.html`·`styles.css`·`app.js`를 다시 만듭니다(직접 고친 부분은 `build.py`에 반영해야 유지됩니다).
 4. **아이콘·OG 이미지**: `python3 work/recall-vocab-web/build/make_assets.py`
-5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v12'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
+5. **캐시 갱신**: `sw.js`의 `CACHE = 'recall-vocab-web-v18'` 숫자를 올리세요. 아이콘·매니페스트 주소에는 `?v=3` 캐시 버스팅이 붙어 있습니다.
 
 ## 이용권 동작
 

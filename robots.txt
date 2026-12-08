@@ -1,0 +1,60 @@
+# RECALL VOCAB — https://anisolco.github.io/Recall-voca/
+# 검색엔진과 AI 검색·크롤러 모두에게 전체 공개합니다. (최종 정리: 2026-12-09)
+
+User-agent: *
+Allow: /
+
+# ── 주요 AI 검색·크롤러 (명시 허용) ──────────────────────────────
+# OpenAI (ChatGPT 검색·학습)
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+# Perplexity
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+# Anthropic (Claude)
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+# Google (Gemini·Vertex AI 확장 크롤러)
+User-agent: Google-Extended
+Allow: /
+
+# Apple (Apple Intelligence·Siri)
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+# ── 일반 검색엔진 ───────────────────────────────────────────────
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# 네이버·다음 (국내 검색)
+User-agent: Yeti
+Allow: /
+
+User-agent: Daumoa
+Allow: /
+
+Sitemap: https://anisolco.github.io/Recall-voca/sitemap.xml
