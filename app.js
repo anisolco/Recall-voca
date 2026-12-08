@@ -5616,12 +5616,6 @@
     applyGrade('again', true);
   }
 
-  function ttTimeoutHTML() {
-    return '<div class="tt-timeout">' + SVG_SPARK +
-      '<span><b>시간 초과!</b> 제한 시간 안에 고르지 못했어요. 몬스터가 선제 반격해 하트 1칸을 잃고 콤보가 초기화됐어요. ' +
-      '이 단어는 오늘 복습에 저장하고 세션 끝에 다시 물어봐요.</span></div>';
-  }
-
   /* 회상 문제 화면 — 배틀 아레나 아래에 붙는 타이머 바 */
   function ttBarHTML() {
     if (!session || session.phase !== 'recall') return '';
