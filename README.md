@@ -356,7 +356,7 @@ python3 -m http.server 8000
 날짜별 할 일 체크는 `python3 checks/recall-vocab/test_calendar_plan.py` — 과거 `✓ 새 단어 목표 달성 (20/20)`·`○ 새 단어 (5/20)`,
 옛 기록의 `✓ 복습 n개 완료`, `reviewSteps` 회차별 ✓, 오늘의 `○ 1회차(1일차) 복습 3개`·`○ 2회차(3일차) 복습 2개`,
 복습을 마치면 `reviewSteps` 기록 → `✓` 로 바뀌고 다음 예정일로 옮겨 가는지, 같은 날 재시험 `○ 재시험 복습 n개`,
-앞날 예정 점·회차별 할 일·예정 없는 앞날, 읽기 전용을 확인합니다(2026-12-10 기준 **37/37 통과**).
+앞날 예정 점·회차별 할 일·예정 없는 앞날, 읽기 전용을 확인합니다(2026-12-10 기준 **42/42 통과**).
 390×844 실제 화면과 날짜 클릭 동작은 `python3 work/recall-vocab-web/build/shots_calendar.py` — **42/42 통과**
 (오늘 할 일 ✓/○ · 앞날 예정 점·회차별 할 일 · 날짜 상세 · 기록 없는 달 · 다음 달 · 빈 상태 · 무료 화면 · 320×568 가로 넘침 0 · 콘솔 에러 0),
 스크린샷은 `work/recall-vocab-web/shots/calendar/`. 라이브 화면은 `python3 work/recall-vocab-web/build/live_calendar_check.py`
