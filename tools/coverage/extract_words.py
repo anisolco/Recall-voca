@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent                      # releases/recall-vocab-web
 SRC = ROOT.parent.parent / 'miniapps/recall-vocab'   # 워크스페이스의 miniapps/
 
-FILES = ['index.html', 'words_extra.js', 'words_idioms.js']
+FILES = ['index.html', 'words_extra.js', 'words_idioms.js', 'words_essential.js']
 ENTRY = re.compile(r"\{ id:'([^']*)', word:'([^']*)'(.{0,600}?)level:'([a-z]+)'", re.S)
 
 

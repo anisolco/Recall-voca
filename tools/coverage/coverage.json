@@ -128,6 +128,21 @@
    "q3_rank": 2066,
    "share_top1000": 53.3,
    "share_top3000": 84.9
+  },
+  {
+   "level": "essential",
+   "entries": 411,
+   "cum_lemmas": 6399,
+   "new_lemmas": 406,
+   "lemmas_in_corpus": 411,
+   "coverage": 92.1,
+   "coverage_pct_int": 92,
+   "added_pp": 3.9,
+   "median_rank": 1671,
+   "q1_rank": 1149,
+   "q3_rank": 2069,
+   "share_top1000": 19.7,
+   "share_top3000": 100.0
   }
  ]
 }

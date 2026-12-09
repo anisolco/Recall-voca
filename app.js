@@ -20,6 +20,12 @@
     LEVELS.push({ key:'idiom', en:'Idioms', ko:'숙어', grade:'수능 숙어', cov:88 });
   }
 
+  /* 레벨 7 필수 보충 — 평가원 수능 기출 상위 빈도인데 앱에 없던 411단어.
+     words_essential.js 가 읽혀 있을 때만 목록에 더한다. */
+  if (typeof window !== 'undefined' && window.RV_ESSENTIAL && window.RV_ESSENTIAL.length) {
+    LEVELS.push({ key:'essential', en:'Essential', ko:'필수', grade:'수능 빈출', cov:92 });
+  }
+
   var LEVEL_MAP = {};
   for (var li = 0; li < LEVELS.length; li++) { LEVEL_MAP[LEVELS[li].key] = LEVELS[li]; }
 
@@ -60,7 +66,7 @@
   var LICENSE_KEY = 'rv_license';
   var USED_KEY = 'rv_used_codes';
   var PRO_FEATURES = [
-    { key:'words',  title:'전체 7,200단어', desc:'기초·초급·중급·고급·심화·숙어 6개 레벨 전부 해금' },
+    { key:'words',  title:'전체 7,611단어', desc:'기초·초급·중급·고급·심화·숙어·필수 7개 레벨 전부 해금' },
     { key:'custom', title:'내 단어 추가', desc:'업무·전공 단어를 직접 넣고 같은 방식으로 복습' },
     { key:'review', title:'오답 복습 · 장기기억 대시보드', desc:'오답 노트, 7·14·30일 복습, 통계 대시보드' },
     { key:'backup', title:'JSON 백업 · 복원', desc:'기기를 바꿔도 학습 기록·복습 일정 그대로' }
@@ -272,7 +278,7 @@
     rebuildWords();
     syncProChip();
     renderAllViews();
-    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 7,200단어가 열립니다.' };
+    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 7,611단어가 열립니다.' };
   }
 
   function renderAllViews() {
@@ -1197,6 +1203,9 @@
   /* 레벨 6 숙어·구동사 1,200개 — words_idioms.js 가 먼저 읽혀 window.RV_IDIOMS 에 담긴다. */
   var IDIOM_WORDS = (typeof window !== 'undefined' && window.RV_IDIOMS) ? window.RV_IDIOMS : [];
 
+  /* 레벨 7 필수 보충 411개 — words_essential.js 가 먼저 읽혀 window.RV_ESSENTIAL 에 담긴다. */
+  var ESSENTIAL_WORDS = (typeof window !== 'undefined' && window.RV_ESSENTIAL) ? window.RV_ESSENTIAL : [];
+
   /* 3회(7일차) 복습용 두 번째 예문 — ex2.js 가 먼저 읽혀 window.RV_EX2_RAW 에 담긴다.
      "단어ID\t영어 예문\t한글 해석" 줄바꿈 목록. 파일이 없으면 기본 예문으로 폴백한다. */
   var EX2_MAP = {};
@@ -1257,7 +1266,7 @@
   var CUSTOM_KEY = 'rv_custom_words';
   var customWords = [];
   var WORDS = [];        /* 지금 이 이용권으로 쓸 수 있는 단어 */
-  var ALL_WORDS = [];    /* 6,000단어 전체 + 내 단어 */
+  var ALL_WORDS = [];    /* 7,611단어 전체 + 내 단어 */
   var WORD_MAP = {};
 
   function normalizeWord(ww) {
@@ -1290,7 +1299,7 @@
     return out;
   }
 
-  /* 전체 단어 수(내 단어 제외, 숙어 포함) — 7,200 */
+  /* 전체 단어 수(내 단어 제외, 숙어·필수 포함) — 7,611 */
   function baseWordCount() {
     var n = 0;
     for (var i = 0; i < ALL_WORDS.length; i++) { if (!ALL_WORDS[i].custom) n += 1; }
@@ -1309,6 +1318,7 @@
     for (var i = 0; i < BASE_WORDS.length; i++) list.push(normalizeWord(BASE_WORDS[i]));
     for (var e = 0; e < EXTRA_WORDS.length; e++) list.push(normalizeWord(EXTRA_WORDS[e]));
     for (var d = 0; d < IDIOM_WORDS.length; d++) list.push(normalizeWord(IDIOM_WORDS[d]));
+    for (var s = 0; s < ESSENTIAL_WORDS.length; s++) list.push(normalizeWord(ESSENTIAL_WORDS[s]));
     for (var j = 0; j < customWords.length; j++) list.push(normalizeWord(customWords[j]));
     /* 두 번째 예문을 붙인다. 없는 단어(내 단어·생성 실패)는 그대로 두고 기본 예문으로 낸다. */
     var ex2map = secondExampleMap();
