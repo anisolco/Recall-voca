@@ -7178,6 +7178,11 @@
         '<span class="gx-hub-best">최고 ' + (b.score ? gxNum(b.score) : '—') + '</span></span>' +
         '<span class="gx-hub-sub">' + m.short + (b.combo ? ' · 최고 콤보 ×' + b.combo : '') + '</span></button>';
     }
+    html += '<button class="gx-hub-item" data-action="gx-rank">' +
+      '<span class="gx-hub-top"><span class="gx-hub-icon" aria-hidden="true">🏆</span>' +
+      '<span class="gx-hub-name">유저 랭킹</span>' +
+      '<span class="gx-hub-best">상위 20명</span></span>' +
+      '<span class="gx-hub-sub">게임별로 다른 사람 기록과 겨루기 · 내 순위 확인</span></button>';
     html += '<p class="gx-hub-note">점수는 정답 콤보로 올라가요. 하트를 다 잃거나 시간이 끝나면 한 판이 끝납니다.</p>';
     html += '</div>';
     return html;
@@ -7682,6 +7687,9 @@
     g.rec = rec;
     sfxPlay('levelup');
     renderGame();
+    /* 🏆 유저 랭킹 — 한 판이 끝나면 점수를 서버로 보낸다(leaderboard.js).
+       오프라인이거나 실패해도 게임 흐름은 그대로 두고 조용히 큐에 남긴다. */
+    try { if (window.RV_LB && window.RV_LB.submit) window.RV_LB.submit(g.kind, g.score, g.peak); } catch (e_lb) {}
   }
 
   function gxOverHTML() {
@@ -7702,6 +7710,7 @@
       '</div>' +
       '<div class="stack">' +
         '<button class="btn primary" data-action="gx-again">한 판 더</button>' +
+        '<button class="btn ghost" data-action="gx-rank">🏆 유저 랭킹 보기</button>' +
         '<button class="btn ghost" data-action="game-hub">다른 게임 고르기</button>' +
         '<button class="btn ghost" data-action="game-exit">홈으로</button>' +
       '</div>' +
@@ -7717,6 +7726,11 @@
     if (name === 'game-hub') { gxStop(); renderGameHub(); return true; }
     if (name === 'gx-start') { startGame(el.getAttribute('data-game') || ''); return true; }
     if (name === 'gx-again') { if (gx) startGame(gx.kind); return true; }
+    if (name === 'gx-rank') {
+      if (window.RV_LB && window.RV_LB.open) window.RV_LB.open(el.getAttribute('data-game') || '');
+      else toast('랭킹을 준비하고 있어요.');
+      return true;
+    }
     if (name === 'gx-opt') { gxAnswer(Number(el.getAttribute('data-opt'))); return true; }
     if (name === 'gx-pause') { gxPauseDefense(true, false); return true; }
     if (name === 'gx-resume') { gxPauseDefense(false, false); return true; }
