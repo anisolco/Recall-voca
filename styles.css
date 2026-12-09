@@ -733,7 +733,19 @@
     line-height:1.16; letter-spacing:0; margin:16px 0 8px;
     word-break:break-word; position:relative; z-index:1;
   }
-  .headword span{display:inline-block; border-bottom:4px solid #D8E5F6; padding-bottom:5px;}
+  /* ── 단어 음절 밑줄 (발음할 때 음절별로 파란색이 지나간다) ───── */
+  .syls{display:inline;}
+  .syl-w{display:inline-block; white-space:nowrap;}
+  .syl{
+    display:inline-block; padding-bottom:5px; border-bottom:3px solid #D9E4F3;
+    transition:color .12s ease-out, border-color .12s ease-out, padding-bottom .08s ease-out;
+  }
+  .syl + .syl{margin-left:1.5px;}
+  .syl.on{
+    color:var(--blue-deep); border-bottom-color:var(--blue);
+    border-bottom-width:5px; padding-bottom:3px;
+  }
+  .headword .syls{position:relative; z-index:1;}
   .phon{font-size:13px; color:var(--muted); letter-spacing:.01em; font-family:var(--font-mono);}
   .meaning{font-size:20px; font-weight:800; letter-spacing:-.02em; margin-top:15px; color:var(--navy);}
   .ex{margin-top:14px; padding-left:12px; border-left:3px solid #E1EAF6;}

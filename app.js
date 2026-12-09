@@ -1797,7 +1797,7 @@
       '<div class="learn-top"><span class="badges">' + SVG_HEART +
         '<span class="badge">' + lv.en + '</span></span>' +
         '<span class="count">' + (ltState.index + 1) + ' / ' + LT_SIZE + '</span></div>' +
-      '<div class="headword lt-word"><span>' + esc(w.word) + '</span></div>' +
+      '<div class="headword lt-word">' + sylWordHTML(w.word) + '</div>' +
       '<div class="lt-under"><span class="phon">/' + esc(w.pronunciation) + '/ · ' + esc(w.pos) + '</span>' +
         speakBtn(w.word, '발음 듣기') + '</div>' +
       '<p class="lt-q-label">뜻으로 알맞은 것을 고르세요</p>' +
@@ -2359,6 +2359,7 @@
     speechEndHook = null;
     clearSpeechUi();
     stopReadTrack();
+    sylStop();
     if (!speechSupported()) return;
     try { window.speechSynthesis.cancel(); } catch (e) {}
   }
@@ -2391,19 +2392,23 @@
     u.onstart = function () {
       if (speechState === state) state.started = true;
       readNoteStart(u);
+      sylNoteStart(u);
     };
-    u.onboundary = function (ev) { readNoteBoundary(u, ev); };
+    u.onboundary = function (ev) { readNoteBoundary(u, ev); sylNoteBoundary(u, ev); };
     u.onend = function () {
       if (speechState === state) clearSpeechUi();
       readNoteEnd(u, true);
+      sylStop();
       fireSpeechEndHook();
     };
     u.onerror = function () {
       if (speechState === state) clearSpeechUi();
       readNoteEnd(u, false);
+      sylStop();
       fireSpeechEndHook();
     };
     if (trackId) startReadTrack(trackId, u);
+    sylStart(say, u);
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
@@ -2617,6 +2622,422 @@
     }, 900);
   }
 
+/* ═══════════════ 2-c-2c. 단어 음절 분할·발음 강조 ═══════════════ */
+  /* 발음이 시작되면 단어의 음절 밑줄이 발음 순서대로 파란색으로 지나간다.
+     - 삼성 인터넷·안드로이드 WebView 는 단어 안쪽 음절 경계(boundary)를 주지 않으므로,
+       utterance.rate 와 음절 글자 수 비중으로 만든 타이머가 기본이다.
+     - boundary 가 들어오면(단어 단위) 앞으로만 맞춰 준다.
+     - 카드 이동·재생 취소·다른 단어 재생에서 타이머와 강조가 통째로 정리된다. */
+
+  var SYL_MIN_MS = 430;        /* 한 단어를 읽는 최소 시간 */
+  var SYL_MS_PER_CHAR = 96;    /* rate 0.92 기준 글자당 대략의 발화 시간 */
+  var SYL_TICK_MS = 26;
+
+  var sylTrack = null;
+
+  /* 화면에 있는 같은 단어의 음절 상자(.syls)를 모두 찾는다 */
+  function sylNodes(word) {
+    var key = String(word === null || word === undefined ? '' : word).toLowerCase().replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    var out = [];
+    if (!key) return out;
+    var list = null;
+    try { list = document.querySelectorAll('.syls'); } catch (e) { return out; }
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].getAttribute('data-word') === key) out.push(list[i]);
+    }
+    return out;
+  }
+
+  function sylClearUI(t) {
+    if (!t || !t.items) return;
+    for (var i = 0; i < t.items.length; i++) {
+      try { if (t.items[i].classList) t.items[i].classList.remove('on'); } catch (e) {}
+    }
+  }
+
+  function sylStop() {
+    var t = sylTrack;
+    sylTrack = null;
+    if (!t) return;
+    if (t.tick) { clearInterval(t.tick); t.tick = null; }
+    sylClearUI(t);
+  }
+
+  /* 음절마다 발음 시간 비중 — 글자 수 + 모음 수 + 마지막 음절 꼬리 */
+  function sylTiming(texts) {
+    var starts = [], sum = 0, i, k, s, v, wgt;
+    for (i = 0; i < texts.length; i++) {
+      s = String(texts[i] || '');
+      v = 0;
+      for (k = 0; k < s.length; k++) if ('aeiouy'.indexOf(s.charAt(k).toLowerCase()) >= 0) v++;
+      wgt = 1.0 + s.length * 0.55 + v * 0.75;
+      if (i === texts.length - 1) wgt += 0.9;
+      starts.push(sum);
+      sum += wgt;
+    }
+    return { starts: starts, total: sum || 1 };
+  }
+
+  function sylSet(t, idx) {
+    if (!t || t.idx === idx) return;
+    t.idx = idx;
+    for (var i = 0; i < t.items.length; i++) {
+      var el = t.items[i];
+      if (!el || !el.classList) continue;
+      if (Number(el.getAttribute('data-i')) === idx) el.classList.add('on');
+      else el.classList.remove('on');
+    }
+  }
+
+  function sylTick(t) {
+    if (sylTrack !== t) return;
+    var elapsed = readNowMs() - t.startedAt;
+    var idx = 0, i;
+    for (i = 0; i < t.starts.length; i++) {
+      if (elapsed >= t.starts[i]) idx = i;
+      else break;
+    }
+    sylSet(t, idx);
+    /* 발화가 끝났다는 신호를 못 받아도 마지막 음절 뒤에서 스스로 정리한다. */
+    if (elapsed > t.totalMs + 900) sylStop();
+  }
+
+  function sylStartSweep(t) {
+    if (!t) return;
+    if (t.tick) { clearInterval(t.tick); t.tick = null; }
+    t.startedAt = readNowMs();
+    t.tick = setInterval(function () { sylTick(t); }, SYL_TICK_MS);
+  }
+
+  /* 말하기 직전에 호출 — 같은 단어를 보여 주는 음절 상자를 찾아 첫 음절을 짚는다. */
+  function sylStart(word, u) {
+    sylStop();
+    var nodes = sylNodes(word);
+    if (!nodes.length) return null;
+    var items = [], texts = [], i, j, list;
+    for (i = 0; i < nodes.length; i++) {
+      list = nodes[i].querySelectorAll('.syl');
+      for (j = 0; j < list.length; j++) {
+        items.push(list[j]);
+        if (i === 0) texts.push(list[j].textContent || '');
+      }
+    }
+    if (!items.length) return null;
+    var chars = 0;
+    for (i = 0; i < texts.length; i++) chars += String(texts[i] || '').length;
+    var rate = (u && u.rate) ? u.rate : 0.92;
+    var timing = sylTiming(texts);
+    var totalMs = Math.max(SYL_MIN_MS, Math.round(chars * SYL_MS_PER_CHAR * (0.92 / rate)));
+    var t = { items: items, idx: -1, startedAt: 0, tick: null, u: u || null,
+      texts: texts, totalMs: totalMs,
+      starts: (function () { var a = [], k; for (k = 0; k < timing.starts.length; k++) a.push(timing.starts[k] * totalMs / timing.total); return a; })() };
+    sylTrack = t;
+    sylSet(t, 0);
+    sylStartSweep(t);
+    return t;
+  }
+
+  /* 실제 발화가 시작된 시각으로 타이머를 다시 맞춘다. */
+  function sylNoteStart(u) {
+    var t = sylTrack;
+    if (!t || t.u !== u) return;
+    sylSet(t, 0);
+    sylStartSweep(t);
+  }
+
+  /* boundary 가 오면(주로 단어 단위) 뒤로 가지 않고 앞으로만 맞춘다. */
+  function sylNoteBoundary(u, ev) {
+    var t = sylTrack;
+    if (!t || t.u !== u) return;
+    if (!ev || typeof ev.charIndex !== 'number') return;
+    var ci = ev.charIndex, at = 0, idx = -1, i;
+    for (i = 0; i < t.texts.length; i++) {
+      if (at <= ci) idx = i;
+      at += String(t.texts[i] || '').length + 1;
+    }
+    if (idx > t.idx) sylSet(t, idx);
+  }
+
+  /* 단어를 음절별 span 으로 — 발음할 때 이 상자를 찾아 밑줄을 옮긴다. */
+  function sylWordHTML(word) {
+    var raw = String(word === null || word === undefined ? '' : word);
+    var parts = sylParts(raw);
+    var out = '<span class="syls" data-word="' + esc(raw.toLowerCase().replace(/\s+/g, ' ').replace(/^ | $/g, '')) + '">';
+    var idx = 0, i, j, p, off, piece;
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i];
+      if (i > 0) out += ' ';
+      out += '<span class="syl-w">';
+      off = 0;
+      for (j = 0; j < p.syls.length; j++) {
+        piece = p.raw.substr(off, p.syls[j].length) || p.syls[j];
+        off += p.syls[j].length;
+        out += '<span class="syl" data-i="' + idx + '">' + esc(piece) + '</span>';
+        idx++;
+      }
+      out += '</span>';
+    }
+    out += '</span>';
+    return out;
+  }
+
+  /* 검증·디버깅용 읽기 전용 창구 (window.RV_GAME 과 같은 결) */
+  try {
+    if (typeof window !== 'undefined') {
+      window.RV_SYL = {
+        split: syllabify,
+        html: sylWordHTML,
+        active: function () {
+          var el = null;
+          try { el = document.querySelector('.syls .syl.on'); } catch (e) { return null; }
+          return el ? { i: Number(el.getAttribute('data-i')), text: el.textContent } : null;
+        },
+        count: function (word) {
+          var n = sylNodes(word);
+          return n.length ? n[0].querySelectorAll('.syl').length : 0;
+        }
+      };
+    }
+  } catch (e_rvsyl) {}
+
+  var SYL_ONSET2 = {
+    bl: 1, br: 1, ch: 1, cl: 1, cr: 1, dr: 1, dw: 1, fl: 1, fr: 1, gl: 1, gr: 1,
+    kn: 1, ph: 1, pl: 1, pr: 1, qu: 1, sc: 1, sh: 1, sk: 1, sl: 1, sm: 1, sn: 1,
+    sp: 1, st: 1, sw: 1, th: 1, tr: 1, tw: 1, wh: 1, wr: 1
+  };
+  var SYL_ONSET3 = { scr: 1, spl: 1, spr: 1, squ: 1, str: 1, shr: 1, thr: 1, sch: 1, phr: 1, chr: 1 };
+  var SYL_CODA_PAIR = { ck: 1, ng: 1, gh: 1, dg: 1, tch: 1, dge: 1 };
+  var SYL_DOUBLE = 'bcdfgklmnprstvz';
+  var SYL_GLIDE = 'ieu';           /* 모음 덩어리 첫 글자가 이 셋이면 다음 음절은 시작자음이 없다 */
+  var SYL_IO_KEEP = 'lntscgh';     /* 이 자음 뒤의 io·iu 는 한 덩어리로 읽힌다 (opin·ion, mil·lion) */
+  var SYL_COMPOUND = ['some', 'any', 'every', 'never', 'other', 'over', 'under', 'out', 'up',
+    'down', 'back', 'after', 'fore', 'well', 'home', 'work', 'life', 'water', 'hand', 'head',
+    'book', 'sun', 'moon', 'day', 'night', 'week', 'year', 'school', 'class', 'room', 'self',
+    'half', 'mid', 'near', 'time', 'no'];
+  
+  function sylIsV(ch) { return ch === 'a' || ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u'; }
+  function sylHasV(w) {
+    for (var i = 0; i < w.length; i++) if (sylIsV(w.charAt(i)) || w.charAt(i) === 'y') return true;
+    return false;
+  }
+  
+  /* 모음 핵 표시 — y 는 앞이 자음일 때만 모음, qu·gu 뒤의 u 는 반모음 */
+  function sylMarks(w) {
+    var n = w.length, out = [], i, c, p, nx;
+    for (i = 0; i < n; i++) {
+      c = w.charAt(i);
+      var v = sylIsV(c);
+      if (!v && c === 'y' && i > 0) {
+        p = w.charAt(i - 1);
+        v = !sylIsV(p) && p !== 'y';
+      }
+      if (v && c === 'u' && i > 0) {
+        p = w.charAt(i - 1);
+        nx = i + 1 < n ? w.charAt(i + 1) : '';
+        if ((p === 'q' || p === 'g') && (sylIsV(nx) || nx === 'y')) v = false;
+      }
+      out.push(v);
+    }
+    return out;
+  }
+  
+  /* 자음군에서 다음 음절이 가져갈 시작자음 수 */
+  function sylOnsetTake(cl) {
+    var L = cl.length, t3, t2, t1;
+    if (L <= 0) return 0;
+    if (L === 1) return cl === 'x' ? 0 : 1;
+    if (SYL_CODA_PAIR[cl]) return 0;
+    if (L === 2 && cl.charAt(0) === cl.charAt(1) && SYL_DOUBLE.indexOf(cl.charAt(0)) >= 0) return 1;
+    if (L >= 3) {
+      t3 = cl.slice(L - 3);
+      if (SYL_ONSET3[t3]) return 3;
+    }
+    t2 = cl.slice(L - 2);
+    if (SYL_ONSET2[t2]) return 2;
+    t1 = cl.charAt(L - 1);
+    if (t1 === 'x') return 0;
+    return 1;
+  }
+  
+  /* 접미사 꼬리 — [꼬리, 최소 길이, 앞 글자가 자음이어야 하는지] */
+  var SYL_TAILS = [
+    { t: 'tion', min: 5 }, { t: 'sion', min: 5 }, { t: 'cian', min: 5 },
+    { t: 'tious', min: 6 }, { t: 'cious', min: 6 }, { t: 'tial', min: 5 }, { t: 'cial', min: 5 },
+    { t: 'ment', min: 7 }, { t: 'ness', min: 6 }, { t: 'less', min: 6 }, { t: 'able', min: 6, stem: 4 },
+    { t: 'ful', min: 6 }, { t: 'ship', min: 6 }, { t: 'hood', min: 6 },
+    { t: 'ward', min: 6 }, { t: 'some', min: 7 }, { t: 'wise', min: 6 },
+    { t: 'ly', min: 5, cons: 1 }
+  ];
+  
+  function sylConsAt(w, i) {
+    var c = w.charAt(i);
+    return !!c && !sylIsV(c) && c !== 'y';
+  }
+  
+  /* 모음 덩어리 안에서 음절이 갈리는 자리 (i+o/a/u, u+a/o) — 없으면 -1 */
+  function sylHiatus(w, s, e) {
+    var i = s, a = w.charAt(s), b = w.charAt(s + 1);
+    if (e <= s) return -1;
+    var prev = s > 0 ? w.charAt(s - 1) : '';
+    if (!prev || sylIsV(prev) || prev === 'y') return -1;
+    if (a === 'i') {
+      if (b !== 'o' && b !== 'a' && b !== 'u') return -1;
+      if ((b === 'o' || b === 'u') && SYL_IO_KEEP.indexOf(prev) >= 0) return -1;
+      return s + 1;
+    }
+    if (a === 'u') {
+      if (b !== 'a' && b !== 'o') return -1;
+      if (prev === 'q' || prev === 'g') return -1;
+      return s + 1;
+    }
+    return -1;
+  }
+  
+  /* 한 단어(공백 없음)를 음절 배열로 */
+  function sylCore(w) {
+    var n = w.length;
+    if (n <= 2) return [w];
+  
+    var i, tail, stem, before, cut;
+    /* 꼬리 접미사 떼기 */
+    for (i = 0; i < SYL_TAILS.length; i++) {
+      tail = SYL_TAILS[i];
+      if (n < tail.min || w.slice(n - tail.t.length) !== tail.t) continue;
+      before = n - tail.t.length;
+      if (before < 2) continue;
+      stem = w.slice(0, before);
+      if (!sylHasV(stem)) continue;
+      if (tail.stem && stem.length < tail.stem) continue;
+      if (tail.cons && !sylConsAt(stem, stem.length - 1)) continue;
+      return sylCore(stem).concat([tail.t]);
+    }
+    /* 합성어 첫머리 (some·thing, every·body, night·mare) */
+    for (i = 0; i < SYL_COMPOUND.length; i++) {
+      stem = SYL_COMPOUND[i];
+      if (w.length <= stem.length + 2 || w.slice(0, stem.length) !== stem) continue;
+      var rest = w.slice(stem.length);
+      if (!sylHasV(rest)) continue;
+      return sylCore(stem).concat(sylCore(rest));
+    }
+    /* -ed (want·ed / need·ed / decid·ed) */
+    if (n >= 4 && w.slice(n - 2) === 'ed') {
+      before = w.charAt(n - 3);
+      if (before === 't' || before === 'd') return sylCore(w.slice(0, n - 2)).concat(['ed']);
+    }
+    /* -es (box·es / watch·es / wish·es) */
+    if (n >= 4 && w.slice(n - 2) === 'es') {
+      stem = w.slice(0, n - 2);
+      if (/[sxz]$/.test(stem) || /(ch|sh)$/.test(stem)) return sylCore(stem).concat(['es']);
+    }
+    /* -ing — 앞이 모음이면 따로 (go·ing / see·ing) */
+    if (n >= 5 && w.slice(n - 3) === 'ing' && sylIsV(w.charAt(n - 4))) {
+      return sylCore(w.slice(0, n - 3)).concat(['ing']);
+    }
+    /* -Cle (lit·tle / ta·ble / sim·ple / pos·si·ble) */
+    if (n >= 4 && w.slice(n - 2) === 'le' && sylConsAt(w, n - 3)) {
+      stem = w.slice(0, n - 3);
+      if (sylHasV(stem)) return sylCore(stem).concat([w.slice(n - 3)]);
+    }
+  
+    var marks = sylMarks(w);
+    /* 마지막 무음 e — 앞에 모음이 있고 바로 앞이 자음일 때만 */
+    if (marks[n - 1] && w.charAt(n - 1) === 'e' && !sylIsV(w.charAt(n - 2))) {
+      var hasV = false;
+      for (i = 0; i < n - 2; i++) if (marks[i]) { hasV = true; break; }
+      if (hasV) marks[n - 1] = false;
+    }
+  
+    var nuclei = [], s;
+    i = 0;
+    while (i < n) {
+      if (!marks[i]) { i++; continue; }
+      s = i;
+      while (i + 1 < n && marks[i + 1]) i++;
+      nuclei.push({ s: s, e: i });
+      i++;
+    }
+    /* 모음 덩어리 갈림 (ra·di·o, dub·i·ous) */
+    var split = [];
+    for (i = 0; i < nuclei.length; i++) {
+      cut = sylHiatus(w, nuclei[i].s, nuclei[i].e);
+      if (cut > 0) {
+        split.push({ s: nuclei[i].s, e: cut - 1 });
+        nuclei[i] = { s: cut, e: nuclei[i].e };
+      }
+      split.push(nuclei[i]);
+    }
+    nuclei = split;
+  
+    if (nuclei.length <= 1) return [w];
+  
+    var cuts = [];
+    for (i = 0; i + 1 < nuclei.length; i++) {
+      var A = nuclei[i], B = nuclei[i + 1];
+      var from = A.e + 1, to = B.s - 1, cl = w.slice(from, to + 1);
+      var at;
+      if (!cl) {
+        at = B.s;                                   /* 모음이 맞닿은 경우 (hiatus) */
+      } else if (cl.length === 1 && B.e > B.s && SYL_GLIDE.indexOf(w.charAt(B.s)) >= 0) {
+        at = B.s;                                   /* ient·ion·eo 앞 자음은 앞 음절 받침 */
+      } else {
+        at = B.s - sylOnsetTake(cl);
+      }
+      if (at <= A.e) at = A.e + 1;
+      if (at >= B.e + 1) at = B.e;
+      cuts.push(at);
+    }
+  
+    var out = [], prev = 0;
+    for (i = 0; i < cuts.length; i++) {
+      out.push(w.slice(prev, cuts[i]));
+      prev = cuts[i];
+    }
+    out.push(w.slice(prev));
+    return out;
+  }
+  
+  /* 모음이 없는 조각은 앞 조각에 붙인다 (st + able → stable) */
+  function sylFix(syls) {
+    var out = [], i;
+    for (i = 0; i < syls.length; i++) {
+      var s = syls[i];
+      if (!s) continue;
+      if (out.length && !sylHasV(s)) out[out.length - 1] += s;
+      else out.push(s);
+    }
+    if (out.length > 1 && !sylHasV(out[0])) { out[1] = out[0] + out[1]; out.shift(); }
+    return out;
+  }
+  
+  var SYL_CACHE = {};
+  
+  /* 띄어 쓴 숙어·구동사는 단어별로 나누고, 단어 사이는 그대로 둔다. */
+  function sylParts(word) {
+    var raw = String(word === null || word === undefined ? '' : word);
+    var key = raw.toLowerCase();
+    if (SYL_CACHE[key]) return SYL_CACHE[key];
+    var words = raw.split(/\s+/), parts = [], i;
+    for (i = 0; i < words.length; i++) {
+      if (!words[i]) continue;
+      var w = words[i];
+      var low = w.toLowerCase();
+      var syls = /^[a-z]+$/.test(low) ? sylFix(sylCore(low)) : [low];
+      parts.push({ raw: w, low: low, syls: syls });
+    }
+    if (!parts.length) parts.push({ raw: raw, low: key, syls: [key] });
+    SYL_CACHE[key] = parts;
+    return parts;
+  }
+  
+  /* 평평한 음절 목록 (검증·타이머용) */
+  function syllabify(word) {
+    var parts = sylParts(word), out = [], i, j;
+    for (i = 0; i < parts.length; i++) {
+      for (j = 0; j < parts[i].syls.length; j++) out.push(parts[i].syls[j]);
+    }
+    return out;
+  }
+  
   /* ═══════════════ 2-c-3. 1일차 따라 말하기 — 발음 3회 · 예문 2회 ═══════════════
      새 단어 카드가 열리거나 다음 단어로 넘어가면 단어 발음을 세 번(짧은 간격) 들려주고,
      이어서 예문을 두 번 읽어 준다. 예문은 기존 실시간 밑줄 따라 읽기(rd-learn)와 함께 읽는다.
@@ -2734,16 +3155,20 @@
     u.rate = 0.92;
     playSeq.u = u;
     if (step.track) startReadTrack(step.track, u);
+    sylStart(step.text, u);
     u.onstart = function () {
       if (token !== playSeq.token) return;
       readNoteStart(u);
+      sylNoteStart(u);
     };
     u.onboundary = function (ev) {
       if (token !== playSeq.token) return;
       readNoteBoundary(u, ev);
+      sylNoteBoundary(u, ev);
     };
     u.onend = function () {
       readNoteEnd(u, true);
+      if (token === playSeq.token) sylStop();
       if (token !== playSeq.token) return;
       playSeqAdvance(token, step.kind);
     };
@@ -2751,6 +3176,7 @@
       readNoteEnd(u, false);
       if (token !== playSeq.token) return;
       /* 정책 차단·음성 엔진 오류는 조용히 접는다. 따라하기 줄을 탭하면 그때 다시 읽는다. */
+      sylStop();
       stopPlaySeq();
     };
     try {
@@ -4483,7 +4909,7 @@
     html += '<section class="card learn-card">' +
       '<div class="learn-top"><span class="badges"><span class="badge">' + w.levelEn + '</span>' + gradeTag(w.level) + '</span>' +
       '<span class="count">' + (session.learnIndex + 1) + ' / ' + total + '</span></div>' +
-      '<div class="hw-row"><div class="headword"><span>' + esc(w.word) + '</span></div>' +
+      '<div class="hw-row"><div class="headword">' + sylWordHTML(w.word) + '</div>' +
         speakBtn(w.word, '단어 듣기') + '</div>' +
       followSeqHTML(w) +
       ((phonTxt || posTxt) ? '<div class="phon">' + phonTxt + (phonTxt && posTxt ? ' · ' : '') + posTxt + '</div>' : '') +
@@ -4972,7 +5398,7 @@
         ? '<div class="quiz-w2m">' +
             (w.pos ? '<span class="pos-badge">' + esc(w.pos) + '</span>' : '') +
           '</div>' +
-          '<div class="hw-row"><div class="headword"><span>' + esc(w.word) + '</span></div>' +
+          '<div class="hw-row"><div class="headword">' + sylWordHTML(w.word) + '</div>' +
             speakBtn(w.word, '단어 듣기') + '</div>' +
           (w.phonetic ? '<div class="phon">/' + esc(w.phonetic) + '/</div>' : '') +
           '<p class="quiz-ko">이 단어의 뜻으로 알맞은 것을 고르세요</p>'
@@ -8856,7 +9282,7 @@
     html += '<div class="d-top"><span class="d-top-lv"><span class="badge">' + w.levelEn + ' · ' + w.levelKo + '</span>' +
       gradeTag(w.level) + '</span>' +
       '<span class="w-stage" style="background:#F3F7FB; color:' + bColor + '">' + bLabel + '</span></div>';
-    html += '<div class="d-word-row"><div class="d-word">' + esc(w.word) + '</div>' +
+    html += '<div class="d-word-row"><div class="d-word">' + sylWordHTML(w.word) + '</div>' +
       speakBtn(w.word, '발음 듣기') + '</div>';
     var dPhon = w.phonetic ? '/' + esc(w.phonetic) + '/' : '';
     var dPos = esc(w.pos);
