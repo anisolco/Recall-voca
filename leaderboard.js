@@ -14,7 +14,14 @@
    · 앱 본체(app.js)와는 window.RV_LB 한 곳으로만 이어진다.
        RV_LB.submit(kind, score, peak)   — gxOver()가 게임이 끝날 때 부른다
        RV_LB.open(game)                  — 게임 허브·결과 화면의 🏆 랭킹 버튼
-   · 학습 기록·무료/PRO 구분은 건드리지 않는다. 실패해도 게임 흐름을 막지 않는다. */
+   · 학습 기록·무료/PRO 구분은 건드리지 않는다. 실패해도 게임 흐름을 막지 않는다.
+
+   · 사용자 제작 콘텐츠(UGC) 정책 대응 (2026-12-10, Google Play 심사)
+       - 닉네임 욕설·비속어 필터: 저장·제출 전에 막고 안내한다(isNickBlocked).
+       - 항목별 `신고` 버튼: leaderboard_reports 에
+         { board, entryId, nickname, reason, createdAt, ver } 를 기록한다.
+         (규칙은 create 만 허용 · read/update/delete 차단 · firestore.rules 참고)
+       - 랭킹 화면 하단 정책 문구: 부적절한 닉네임은 예고 없이 삭제될 수 있다는 안내. */
 
 (function () {
   'use strict';
@@ -26,6 +33,7 @@
     projectId: 'recall-vocab',
     apiKey: 'AIzaSyAD-sKPi-OkfcKzxI_cK7kUfvhT2K_vu74',
     root: 'leaderboard',      /* leaderboard/{game}/entries */
+    reportRoot: 'leaderboard_reports',   /* 신고 기록 — 만들기만 허용되는 컬렉션 */
     enabled: true,            /* false로 두면 랭킹 버튼이 "준비 중" 안내만 띄운다 */
     topN: 20,
     cacheMs: 30000,           /* 조회 캐시: 30초 */
@@ -37,6 +45,7 @@
   var K_NICK = 'rv_lb_nick';
   var K_QUEUE = 'rv_lb_queue';
   var K_BEST = 'rv_game_best';   /* app.js가 쓰는 최고 점수 키(읽기만 한다) */
+  var K_REPORTED = 'rv_lb_reported';   /* 이미 신고한 항목(중복 신고 방지) */
 
   var GAMES = [
     { key: 'survival', icon: '💣', name: '3목숨 서바이벌', chip: '서바이벌' },
@@ -100,12 +109,17 @@
 
   function getNick() {
     var n = lsGet(K_NICK, '');
-    return (typeof n === 'string' && cleanNick(n)) ? cleanNick(n) : '';
+    if (typeof n !== 'string') return '';
+    var c = cleanNick(n);
+    /* 예전 버전에서 저장된 이름이 금칙어를 포함하면 없는 것으로 본다. */
+    if (!c || isNickBlocked(c)) return '';
+    return c;
   }
 
   function setNick(n) {
     var c = cleanNick(n);
     if (!c) return '';
+    if (isNickBlocked(c)) return '';   /* 욕설·비속어는 저장하지 않는다(UGC 필터) */
     lsSet(K_NICK, c);
     return c;
   }
@@ -121,6 +135,60 @@
     if (chars.length > 12) s = chars.slice(0, 12).join('');
     if (chars.length < 2) return '';
     return s;
+  }
+
+  /* ── 욕설·비속어 필터 (UGC 정책) ─────────────────
+     Google Play '사용자 제작 콘텐츠' 정책에 맞춰, 닉네임이 랭킹에 올라가기 전에
+     대표적인 욕설·비속어·혐오 표현을 막는다. 완벽한 목록은 아니므로 신고 버튼과
+     운영자 삭제가 함께 있어야 한다(랭킹 화면 하단 정책 문구 참고).
+
+     검사 방식: 소문자로 바꾸고 숫자·기호 치환(0→o, 1→i, 5→s …)과 공백·특수문자
+     제거를 거친 뒤 부분 문자열로 본다. 'ㅅ ㅂ', 's i b a l', 'sh1t' 같은 우회도 걸린다.
+     'ass'·'rape' 처럼 정상 단어에 섞이기 쉬운 짧은 말은 넣지 않는다. */
+  var BAD_KO = [
+    '시발', '씨발', '씨팔', '시팔', 'ㅅㅂ', 'ㅆㅂ', '씹', '좆', '좃', '존나', '졸라', 'ㅈㄴ',
+    '개새끼', '개색기', '새끼', '썅', '병신', 'ㅂㅅ', '빙신', '지랄', '미친놈', '미친년',
+    '또라이', '찐따', '틀딱', '급식충', '맘충', '한남', '한녀', '김치녀', '된장녀',
+    '엠창', '니애미', '느금마', '창녀', '걸레', '변태', '성폭행', '강간'
+  ];
+  var BAD_EN = [
+    'fuck', 'fuk', 'fuxk', 'phuck', 'shit', 'bitch', 'bastard', 'asshole', 'dickhead',
+    'pussy', 'cunt', 'nigger', 'nigga', 'faggot', 'retard', 'whore', 'slut', 'dildo',
+    'porn', 'sex', 'killyourself'
+  ];
+  var BAD_ROMAN = ['sibal', 'ssibal', 'sibhal', 'jonna', 'gaesaekki', 'byeongsin', 'jiral'];
+
+  function filterKey(raw) {
+    var s = String(raw === null || raw === undefined ? '' : raw).toLowerCase();
+    s = s.replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a')
+         .replace(/5/g, 's').replace(/7/g, 't').replace(/8/g, 'b')
+         .replace(/@/g, 'a').replace(/\$/g, 's');
+    /* 공백·문장부호·기호를 모두 지운다: 'ㅅ ㅂ', 'f.u.c.k', '시-발' */
+    s = s.replace(/[\s\-_.,!?~'"`^&*()+=\[\]{}|\\/:;<>#%·ㆍ]/g, '');
+    return s;
+  }
+
+  function isNickBlocked(raw) {
+    var key = filterKey(raw);
+    if (!key) return false;
+    var i;
+    for (i = 0; i < BAD_KO.length; i++) { if (key.indexOf(filterKey(BAD_KO[i])) >= 0) return true; }
+    for (i = 0; i < BAD_ROMAN.length; i++) { if (key.indexOf(BAD_ROMAN[i]) >= 0) return true; }
+    for (i = 0; i < BAD_EN.length; i++) { if (key.indexOf(filterKey(BAD_EN[i])) >= 0) return true; }
+    return false;
+  }
+
+  var NICK_BLOCKED_MSG = '사용할 수 없는 표현이 들어 있어요. 다른 이름으로 정해 주세요.';
+
+  function toastMsg(text, ms) {
+    try {
+      var t = document.getElementById('toast');
+      if (t) {
+        t.textContent = text;
+        t.classList.add('show');
+        setTimeout(function () { t.classList.remove('show'); }, ms || 1800);
+      }
+    } catch (e) {}
   }
 
   function normalizeGame(k) {
@@ -204,8 +272,11 @@
         if (!isFinite(score)) score = 0;
         var combo = parseInt((f.combo && f.combo.integerValue) || '0', 10);
         if (!isFinite(combo)) combo = 0;
+        /* 문서 이름(.../entries/{id})의 마지막 조각 = 신고할 항목 ID */
+        var docName = (docs[i] && docs[i].name) || '';
         rows.push({
           rank: i + 1,
+          id: docName ? docName.split('/').pop() : '',
           name: (f.name && f.name.stringValue) || '익명',
           score: Math.max(0, Math.round(score)),
           combo: Math.max(0, Math.round(combo)),
@@ -356,6 +427,17 @@
     '  border:1px solid #C8DDF8; border-radius:4px; padding:1px 5px;}',
     '.lbr-sc{flex:0 0 auto; font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--navy);',
     '  min-width:46px; text-align:right;}',
+    '.lbr-rep{flex:0 0 auto; margin-left:2px; padding:3px 6px; border:1.5px solid #E2E9F2; border-radius:6px;',
+    '  background:#F7FAFE; font-size:9.5px; font-weight:800; color:#7C8798; letter-spacing:-.02em; white-space:nowrap;}',
+    '.lbr-rep.on{border-color:#E8D6D6; background:#FDF6F6; color:#B4232A;}',
+    '.lbr-rep[disabled]{opacity:.75;}',
+    '.lbr-policy{font-size:10px; color:#7C8798;}',
+    '.lbr-hint{font-size:10.5px; color:var(--muted); font-weight:600; line-height:1.55; margin:7px 0 0;',
+    '  word-break:keep-all;}',
+    '.lbr-reasons{display:flex; flex-wrap:wrap; gap:5px; margin:2px 0 2px;}',
+    '.lbr-reason{padding:6px 9px; border:1.5px solid #DCE5F0; border-radius:8px; background:#F7FAFE;',
+    '  font-size:10.5px; font-weight:800; color:var(--muted);}',
+    '.lbr-reason.on{border-color:#9CC4F5; background:#EFF6FF; color:#1D4ED8;}',
     '.lbr-state{padding:20px 12px; text-align:center; font-size:12px; font-weight:600; color:var(--muted);',
     '  line-height:1.7; word-break:keep-all;}',
     '.lbr-state b{color:var(--navy);}',
@@ -424,6 +506,41 @@
       '<button class="lbr-nick" data-lb="nick-edit">' + (nick ? '✎ ' + esc(nick) : '닉네임 정하기') + '</button></div>';
   }
 
+  /* ── 신고 기록 도우미 (UGC 정책) ─────────────────
+     신고는 한 기기에서 항목당 한 번만 보낸다(localStorage).
+     서버 규칙이 read 를 막아 두었기 때문에 "이미 신고했는지"는 서버가 아니라
+     이 기기에서만 알 수 있다(중복 신고 방지용 로컬 체크). */
+
+  function reportKey(board, entryId) { return String(board) + ':' + String(entryId || ''); }
+
+  function getReported() {
+    var a = lsGet(K_REPORTED, []);
+    return Array.isArray(a) ? a : [];
+  }
+
+  function isReported(board, entryId) {
+    if (!entryId) return false;
+    return getReported().indexOf(reportKey(board, entryId)) >= 0;
+  }
+
+  function markReported(board, entryId) {
+    if (!entryId) return;
+    var a = getReported();
+    var k = reportKey(board, entryId);
+    if (a.indexOf(k) >= 0) return;
+    a.push(k);
+    while (a.length > 200) a.shift();
+    lsSet(K_REPORTED, a);
+  }
+
+  function reportBtnHTML(board, row) {
+    var done = isReported(board, row.id);
+    return '<button class="lbr-rep' + (done ? ' on' : '') + '" data-lb="report"' +
+      ' data-board="' + esc(board) + '" data-entry="' + esc(row.id || '') + '"' +
+      ' data-nick="' + esc(row.name) + '"' + (done ? ' disabled aria-disabled="true"' : '') +
+      ' aria-label="' + esc(row.name) + ' 닉네임 신고">' + (done ? '접수됨' : '신고') + '</button>';
+  }
+
   function rowsHTML() {
     if (view.loading) {
       var sk = '';
@@ -450,7 +567,8 @@
         '<span class="lbr-rk">' + medal + '</span>' +
         '<span class="lbr-nm">' + esc(r.name) + '</span>' +
         (r.combo ? '<span class="lbr-cb">×' + r.combo + '</span>' : '') +
-        '<span class="lbr-sc">' + fmt(r.score) + '</span></li>';
+        '<span class="lbr-sc">' + fmt(r.score) + '</span>' +
+        reportBtnHTML(view.game, r) + '</li>';
     }
     return out + '</ol>';
   }
@@ -465,6 +583,7 @@
       '<div id="lbr-body">' + rowsHTML() + '</div>' +
       '<p class="lbr-note">게임별 상위 ' + CFG.topN + '명 · 점수는 서버에 저장돼요.<br>' +
       '닉네임은 언제든 바꿀 수 있고, 학습 기록은 올라가지 않아요.</p>' +
+      '<p class="lbr-note lbr-policy">부적절한 닉네임은 예고 없이 삭제될 수 있으며, 옆의 신고 버튼으로 알려 주실 수 있어요.</p>' +
       '</div>';
   }
 
@@ -560,6 +679,7 @@
       '<input id="lbr-nick-input" type="text" maxlength="12" autocomplete="off" value="' + esc(cur) + '" ' +
       'aria-label="닉네임">' +
       '<div class="lbr-err" id="lbr-nick-err"></div>' +
+      '<p class="lbr-hint">욕설·비속어나 개인정보가 담긴 이름은 쓸 수 없어요. 부적절한 이름은 예고 없이 삭제될 수 있어요.</p>' +
       '<div class="lbr-modal-actions">' +
       '<button class="lbr-cancel" data-lb="nick-cancel">나중에</button>' +
       '<button class="lbr-save" data-lb="nick-save">저장</button>' +
@@ -585,6 +705,10 @@
       if (err) err.textContent = '2~12자로 입력해 주세요.';
       return;
     }
+    if (isNickBlocked(clean)) {
+      if (err) err.textContent = NICK_BLOCKED_MSG;
+      return;
+    }
     setNick(clean);
     closeNickModal();
     flushQueue().then(function () {
@@ -596,6 +720,94 @@
     } catch (e) {}
   }
 
+  /* ── 신고 모달 (UGC 정책: 항목별 신고) ──────────────── */
+
+  var reportEl = null;
+  var pendingReport = null;
+  var REASONS = [
+    { key: 'profanity', label: '욕설·비속어' },
+    { key: 'spam', label: '광고·도배' },
+    { key: 'privacy', label: '개인정보 노출' },
+    { key: 'other', label: '기타' }
+  ];
+
+  function closeReportModal() {
+    if (reportEl && reportEl.parentNode) reportEl.parentNode.removeChild(reportEl);
+    reportEl = null;
+    pendingReport = null;
+  }
+
+  function reasonChipsHTML(cur) {
+    var out = '<div class="lbr-reasons">';
+    for (var i = 0; i < REASONS.length; i++) {
+      var r = REASONS[i];
+      out += '<button class="lbr-reason' + (r.key === cur ? ' on' : '') + '" data-lb="reason"' +
+        ' data-reason="' + r.key + '" aria-pressed="' + (r.key === cur ? 'true' : 'false') + '">' +
+        r.label + '</button>';
+    }
+    return out + '</div>';
+  }
+
+  function openReportModal(board, row) {
+    if (!board || !row) return;
+    if (isReported(board, row.id)) { toastMsg('이미 신고한 항목이에요.'); return; }
+    if (reportEl) closeReportModal();
+    injectCSS();
+    pendingReport = { board: board, entryId: row.id || '', nick: row.name || '', reason: 'profanity' };
+    var wrap = document.createElement('div');
+    wrap.className = 'lbr-modal';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML = '<div class="lbr-modal-panel">' +
+      '<h3>닉네임 신고</h3>' +
+      '<p>「' + esc(row.name) + '」 닉네임을 신고할까요?<br>신고 내용은 검토 후 조치됩니다.</p>' +
+      reasonChipsHTML('profanity') +
+      '<div class="lbr-err" id="lbr-report-err"></div>' +
+      '<div class="lbr-modal-actions">' +
+      '<button class="lbr-cancel" data-lb="report-cancel">취소</button>' +
+      '<button class="lbr-save" data-lb="report-send">신고하기</button>' +
+      '</div></div>';
+    document.body.appendChild(wrap);
+    reportEl = wrap;
+  }
+
+  function sendReport(board, entryId, nick, reason) {
+    var url = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId +
+      '/databases/(default)/documents/' + CFG.reportRoot + '?key=' + encodeURIComponent(CFG.apiKey);
+    var body = {
+      fields: {
+        board: { stringValue: String(board) },
+        entryId: { stringValue: String(entryId || '') },
+        nickname: { stringValue: String(nick || '') },
+        reason: { stringValue: String(reason || 'other') },
+        createdAt: { integerValue: String(Date.now()) },
+        ver: { integerValue: '1' }
+      }
+    };
+    return fetchJSON(url, { method: 'POST', body: body });
+  }
+
+  function submitReport() {
+    if (!pendingReport) return;
+    var p = pendingReport;
+    var err = document.getElementById('lbr-report-err');
+    var btn = reportEl ? reportEl.querySelector('[data-lb="report-send"]') : null;
+    if (!p.entryId) {
+      if (err) err.textContent = '이 항목은 신고할 수 없어요.';
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
+    sendReport(p.board, p.entryId, p.nick, p.reason).then(function () {
+      markReported(p.board, p.entryId);
+      closeReportModal();
+      toastMsg('신고가 접수되었어요. 검토 후 조치합니다.');
+      render();
+    }, function () {
+      if (btn) { btn.disabled = false; btn.textContent = '신고하기'; }
+      if (err) err.textContent = '신고를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+    });
+  }
+
   /* ── 클릭 라우팅 (data-lb) ───────────────────────
      app.js의 [data-action] 라우터와 겹치지 않게 별도 속성을 쓴다. */
   try {
@@ -605,6 +817,7 @@
       var el = t.closest('[data-lb]');
       if (!el) {
         if (modalEl && t === modalEl) closeNickModal();
+        else if (reportEl && t === reportEl) closeReportModal();
         return;
       }
       var act = el.getAttribute('data-lb');
@@ -620,6 +833,23 @@
       if (act === 'nick-edit') { openNickModal(); return; }
       if (act === 'nick-save') { saveNickFromModal(); return; }
       if (act === 'nick-cancel') { closeNickModal(); return; }
+      if (act === 'report') {
+        openReportModal(view.game, {
+          id: el.getAttribute('data-entry'),
+          name: el.getAttribute('data-nick')
+        });
+        return;
+      }
+      if (act === 'reason') {
+        if (pendingReport) {
+          pendingReport.reason = el.getAttribute('data-reason') || 'other';
+          var box = reportEl ? reportEl.querySelector('.lbr-reasons') : null;
+          if (box) box.innerHTML = reasonChipsHTML(pendingReport.reason);
+        }
+        return;
+      }
+      if (act === 'report-send') { submitReport(); return; }
+      if (act === 'report-cancel') { closeReportModal(); return; }
     });
   } catch (e_lbclick) {}
 
@@ -641,6 +871,12 @@
     setNick: setNick,
     getNick: getNick,
     flushQueue: flushQueue,
-    clearCache: function () { cache = {}; }
+    clearCache: function () { cache = {}; },
+    /* UGC 정책 도구 — 검증·테스트용 */
+    isNickBlocked: isNickBlocked,
+    isReported: isReported,
+    markReported: markReported,
+    reportKey: reportKey,
+    reportReasons: REASONS,
   };
 })();
