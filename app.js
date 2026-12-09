@@ -5819,6 +5819,8 @@
       '<div class="stat"><b>' + (acc.grades ? acc.pct + '%' : '—') + '</b><span>복습 성공률</span></div>' +
       '</div>';
 
+    html += calCardHTML();
+
     html += '<section class="card" style="margin-top:12px;"><div class="card-head"><h2>최근 7일</h2>' +
       '<div class="legend"><i class="lg-new"></i>새 단어<i class="lg-rev"></i>복습</div></div>';
     html += '<div class="chart">';
@@ -5857,6 +5859,278 @@
     html += rpgStatsHTML();
 
     document.getElementById('view-stats').innerHTML = html;
+  }
+
+  /* ═══════════════ 9-d. 학습 달력 ═══════════════
+     하루 기록(rv_d_<YYYY-MM-DD>)만 읽어서 그린다. 새 저장 키를 만들지 않고 형식도 그대로 둔다(읽기 전용).
+
+     판정 기준
+       · 학습한 날  = 그날 새 단어나 복습 기록이 하나라도 있는 날
+       · 목표 달성  = 그날 새 단어 수 ≥ 지금 하루 목표(settings.dailyTarget)
+                      (하루 기록에는 그날의 목표가 저장돼 있지 않아, 지금 목표로 판정한다)
+       · 연속 학습일 = 오늘(오늘 기록이 없으면 어제)부터 거슬러 올라가며 학습한 날이 이어진 일수
+  */
+
+  var CAL_WEEK = ['일','월','화','수','목','금','토'];
+  /* 달력이 보여 주는 달(YYYY-MM). null 이면 오늘 달. */
+  var calMonth = null;
+  /* 상세를 보여 주는 날(YYYY-MM-DD). null 이면 오늘. */
+  var calSel = null;
+
+  function calMonthOf(key) { return String(key).slice(0, 7); }
+  function calTodayMonth() { return calMonthOf(todayKey()); }
+  function calShownMonth() { return calMonth || calTodayMonth(); }
+  function calMonthLabel(month) { return month.slice(0, 4) + '. ' + Number(month.slice(5, 7)); }
+  function calDayNum(key) { return Number(key.slice(8, 10)); }
+  function calDayKey(month, day) { return month + '-' + pad2(day); }
+  /* 그 달의 마지막 날(윤년·월 경계는 Date 가 계산한다) */
+  function calDaysInMonth(month) {
+    var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+    return new Date(y, m, 0).getDate();
+  }
+
+  /* 그날의 기록 요약 */
+  function calDay(key) {
+    var rec = daily(key);
+    var target = settings.dailyTarget || 20;
+    var newCount = rec.newIds.length;
+    var reviews = rec.reviews || 0;
+    var grades = rec.grades || 0;
+    var success = rec.success || 0;
+    return {
+      key: key,
+      newCount: newCount,
+      reviews: reviews,
+      grades: grades,
+      success: success,
+      target: target,
+      studied: (newCount + reviews) > 0,
+      done: newCount >= target,
+      rate: grades > 0 ? Math.round(success / grades * 100) : null
+    };
+  }
+
+  /* 오늘(오늘 기록이 없으면 어제)부터 이어진 학습일 수 */
+  function calStreak() {
+    var t = todayKey();
+    var key = calDay(t).studied ? t : addDays(t, -1);
+    var n = 0;
+    /* 기록이 깨져 있어도 멈추도록 10년(3,660일) 상한을 둔다. */
+    while (n < 3660 && calDay(key).studied) {
+      n++;
+      key = addDays(key, -1);
+    }
+    return n;
+  }
+
+  /* 그 달 요약 */
+  function calSummary(month) {
+    var days = calDaysInMonth(month);
+    var studyDays = 0, doneDays = 0, newWords = 0, reviews = 0;
+    for (var d = 1; d <= days; d++) {
+      var info = calDay(calDayKey(month, d));
+      if (info.studied) studyDays++;
+      if (info.done) doneDays++;
+      newWords += info.newCount;
+      reviews += info.reviews;
+    }
+    return {
+      month: month, days: days,
+      studyDays: studyDays, doneDays: doneDays,
+      newWords: newWords, reviews: reviews,
+      streak: calStreak()
+    };
+  }
+
+  /* 달력 격자: 일요일 시작, 7칸씩 주 단위. 그 달이 아닌 칸은 null. */
+  function calGrid(month) {
+    var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+    var lead = new Date(y, m - 1, 1).getDay();
+    var days = calDaysInMonth(month);
+    var cells = [];
+    var i;
+    for (i = 0; i < lead; i++) cells.push(null);
+    for (i = 1; i <= days; i++) cells.push(calDayKey(month, i));
+    while (cells.length % 7 !== 0) cells.push(null);
+    var weeks = [];
+    for (i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+    return weeks;
+  }
+
+  /* 저장된 하루 기록 날짜 키만 모은다(6,000단어를 훑지 않는다). */
+  function calRecordKeys() {
+    var out = [];
+    var n = 0;
+    try { n = localStorage.length; } catch (e) { n = 0; }
+    if (typeof n === 'number' && n > 0) {
+      for (var i = 0; i < n; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('rv_d_') === 0) out.push(k.slice(5));
+      }
+    }
+    return out;
+  }
+
+  /* 기록이 하나라도 있는지 (없으면 달력 대신 안내를 보여 준다) */
+  function calHasAnyRecord() {
+    var keys = calRecordKeys();
+    for (var i = 0; i < keys.length; i++) { if (calDay(keys[i]).studied) return true; }
+    for (var k in dailyCache) {
+      if (Object.prototype.hasOwnProperty.call(dailyCache, k) && calDay(k).studied) return true;
+    }
+    return false;
+  }
+
+  /* 달 이동. 그 달이 이번 달이면 오늘을 고르고, 다른 달이면 선택을 비운다. */
+  function calShift(n) {
+    var month = calShownMonth();
+    var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+    var d = new Date(y, m - 1 + n, 1);
+    calMonth = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+    /* 이번 달로 오면 오늘을, 다른 달이면 선택을 비워 그 달 요약만 보여 준다. */
+    calSel = (calMonth === calTodayMonth()) ? todayKey() : null;
+    calRender();
+  }
+
+  function calGoToday() {
+    calMonth = null;
+    calSel = todayKey();
+    calRender();
+  }
+
+  function calPick(key) {
+    if (!key) return;
+    var t = todayKey();
+    if (key > t) return;                 /* 아직 오지 않은 날은 고르지 않는다 */
+    calMonth = calMonthOf(key);
+    calSel = key;
+    calRender();
+  }
+
+  /* 카드 안쪽만 다시 그린다(달 이동·날짜 선택 때 화면 스크롤이 튀지 않게). */
+  function calRender() {
+    var el = document.getElementById('cal-card');
+    if (el) el.innerHTML = calCardInnerHTML();
+  }
+
+  function calCardHTML() {
+    return '<section class="card cal-card" id="cal-card">' + calCardInnerHTML() + '</section>';
+  }
+
+  function calCardInnerHTML() {
+    var month = calShownMonth();
+    var today = todayKey();
+    var thisMonth = calTodayMonth();
+    var html = '';
+    html += '<div class="card-head"><h2>학습 달력</h2>' +
+      (month === thisMonth
+        ? '<span class="count">하루 목표 ' + (settings.dailyTarget || 20) + '개</span>'
+        : '<button class="cal-today-btn" data-action="cal-now">이번 달로</button>') +
+      '</div>';
+
+    /* 기록이 하나도 없을 때 */
+    if (!calHasAnyRecord()) {
+      html += '<div class="cal-empty"><b>아직 기록이 없어요.</b>' +
+        '<span>오늘 학습을 시작하면 달력에 체크가 쌓여요.</span></div>';
+      return html;
+    }
+
+    html += '<div class="cal-nav">' +
+      '<button class="cal-arrow" data-action="cal-prev" aria-label="이전 달">‹</button>' +
+      '<b class="cal-month">' + calMonthLabel(month) + '</b>' +
+      '<button class="cal-arrow" data-action="cal-next" aria-label="다음 달">›</button>' +
+      '</div>';
+
+    html += '<div class="cal-week">';
+    for (var w = 0; w < 7; w++) {
+      html += '<span' + (w === 0 ? ' class="sun"' : (w === 6 ? ' class="sat"' : '')) + '>' + CAL_WEEK[w] + '</span>';
+    }
+    html += '</div>';
+
+    var weeks = calGrid(month);
+    html += '<div class="cal-grid">';
+    for (var r = 0; r < weeks.length; r++) {
+      for (var c = 0; c < 7; c++) {
+        var key = weeks[r][c];
+        if (!key) { html += '<span class="cal-cell cal-blank" aria-hidden="true"></span>'; continue; }
+        var info = calDay(key);
+        var future = key > today;
+        var cls = 'cal-cell';
+        if (future) cls += ' cal-future';
+        else if (info.done) cls += ' cal-done';
+        else if (info.studied) cls += ' cal-part';
+        else cls += ' cal-rest';
+        if (key === today) cls += ' cal-today';
+        if (key === calSel) cls += ' cal-sel';
+        var state = future ? '아직 오지 않은 날' : (info.done ? '목표 달성' : (info.studied ? '일부 학습' : '쉼'));
+        var aria = (Number(key.slice(5, 7))) + '월 ' + calDayNum(key) + '일 ' +
+          CAL_WEEK[parseKey(key).getDay()] + '요일 · ' + state;
+        html += '<button class="' + cls + '"' +
+          (future ? ' disabled' : ' data-action="cal-day" data-day="' + key + '"') +
+          (key === today ? ' aria-current="date"' : '') +
+          ' aria-label="' + esc(aria) + '">' +
+          '<span class="cal-num">' + calDayNum(key) + '</span>' +
+          (info.done && !future ? '<span class="cal-mk">✓</span>'
+            : (info.studied && !future ? '<i class="cal-dot"></i>' : '')) +
+          '</button>';
+      }
+    }
+    html += '</div>';
+
+    html += '<div class="cal-legend">' +
+      '<span><i class="clb clb-done">✓</i>완료</span>' +
+      '<span><i class="clb clb-part"></i>일부</span>' +
+      '<span><i class="clb clb-rest"></i>쉼</span>' +
+      '</div>';
+
+    var sum = calSummary(month);
+    html += '<div class="cal-sum">' +
+      '<div><b>' + sum.studyDays + '</b><span>' + Number(month.slice(5, 7)) + '월 학습일</span></div>' +
+      '<div><b>' + sum.streak + '</b><span>연속 학습일</span></div>' +
+      '<div><b>' + numTxt(sum.newWords) + '</b><span>새 단어</span></div>' +
+      '</div>';
+
+    if (calSel && calMonthOf(calSel) === month) html += calDetailHTML(calSel, today);
+    else if (sum.studyDays === 0) html += '<p class="cal-hint">이 달에는 기록이 없어요.</p>';
+    else html += '<p class="cal-hint">날짜를 누르면 그날 기록을 볼 수 있어요.</p>';
+
+    return html;
+  }
+
+  /* 날짜를 눌렀을 때 그날 상세 */
+  function calDetailHTML(key, today) {
+    var d = parseKey(key);
+    var head = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + CAL_WEEK[d.getDay()] + ')';
+    if (key > today) {
+      return '<div class="cal-detail"><div class="cd-head"><b>' + head + '</b></div>' +
+        '<p class="cd-empty">아직 오지 않은 날이에요.</p></div>';
+    }
+    var info = calDay(key);
+    if (!info.studied) {
+      return '<div class="cal-detail"><div class="cd-head"><b>' + head + '</b>' +
+        '<span class="cd-badge cd-rest">쉼</span></div>' +
+        '<p class="cd-empty">이 날은 학습 기록이 없어요.</p></div>';
+    }
+    var pct = Math.min(100, Math.round(info.newCount / info.target * 100));
+    var left = Math.max(0, info.target - info.newCount);
+    var goalNote = info.done
+      ? (info.newCount > info.target ? '+' + (info.newCount - info.target) + '개 더 했어요' : '목표를 채웠어요')
+      : left + '개 남았어요';
+    return '<div class="cal-detail">' +
+      '<div class="cd-head"><b>' + head + '</b>' +
+      '<span class="cd-badge ' + (info.done ? 'cd-done' : 'cd-part') + '">' +
+        (info.done ? '✓ 목표 달성' : '일부 학습') + '</span></div>' +
+      '<div class="cd-rows">' +
+        '<div class="cd-row"><span>새 단어</span><b>' + info.newCount + '개</b></div>' +
+        '<div class="cd-row"><span>복습</span><b>' + info.reviews + '개</b></div>' +
+        '<div class="cd-row"><span>정답률</span><b>' + (info.rate === null ? '—' : info.rate + '%') + '</b></div>' +
+      '</div>' +
+      '<div class="cd-goal">' +
+        '<div class="cd-goal-top"><span>목표 ' + info.target + '개 중 ' + info.newCount + '개</span>' +
+        '<em>' + goalNote + '</em></div>' +
+        '<div class="cd-bar"><i style="width:' + pct + '%"></i></div>' +
+      '</div>' +
+      '</div>';
   }
 
   /* ═══════════════ 9-c. 몬스터 보스전 RPG ═══════════════
@@ -8038,6 +8312,10 @@
       '<div class="stat"><b>' + due + '</b><span>오늘 복습</span></div>' +
       '<div class="stat"><b>' + (acc.grades ? acc.pct + '%' : '—') + '</b><span>회상 정확도</span></div>' +
       '</div>';
+    /* 학습 달력은 무료에도 보여 준다 — 매일 체크하는 습관이 앱을 다시 열게 만든다.
+       나머지 대시보드(최근 7일·복습 예정·구간 분포·오답 노트)는 그대로 PRO 전용. */
+    html += calCardHTML();
+    html += '<p class="cal-pro-note">나머지 통계는 3개월 이용권(PRO)에서 열려요.</p>';
     html += '<section class="pro-lock-panel">' +
       '<div class="plp-head"><span class="plp-lock">' + SVG_LOCK + '</span>' +
       '<div><p class="plp-kicker">PRO DASHBOARD</p><h2>전체 장기기억 대시보드</h2></div></div>' +
@@ -8562,6 +8840,8 @@
 
   function setTab(name) {
     activeTab = name;
+    /* 통계 탭을 열면 달력은 이번 달·오늘부터 보여 준다. */
+    if (name === 'stats') { calMonth = null; calSel = todayKey(); }
     /* 게임 화면을 띄운 채 다른 탭으로 가면 게임 루프·타이머를 정리한다. */
     if (name !== 'game' && gameViewActive()) closeGameView();
     /* 다른 탭으로 옮기면 대기 중인 자동 전환 타이머와 오답 연속 듣기를 정리한다. */
@@ -8696,6 +8976,11 @@
     if (name === 'extra-start') { startExtraSession(Number(el.getAttribute('data-extra'))); return; }
     if (name === 'go-list') { closeSheet(); listView = 'schedule'; setTab('list'); return; }
     if (name === 'open-dex') { openDex(); return; }
+    /* 학습 달력 */
+    if (name === 'cal-prev') { calShift(-1); return; }
+    if (name === 'cal-next') { calShift(1); return; }
+    if (name === 'cal-now') { calGoToday(); return; }
+    if (name === 'cal-day') { calPick(el.getAttribute('data-day')); return; }
     if (name === 'equip-char') { equipChar(el.getAttribute('data-char')); return; }
     if (name === 'open-time') { openTimeSheet(el.getAttribute('data-return')); return; }
     if (name === 'pick-time') { setReviewTime(el.getAttribute('data-time')); return; }

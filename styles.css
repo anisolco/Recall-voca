@@ -1189,6 +1189,101 @@
   .dist-row b{flex:0 0 auto; font-size:11.5px; font-weight:800; color:var(--muted); min-width:22px; text-align:right; font-family:var(--font-mono);}
   .dist-foot{font-size:11px; color:var(--muted); font-weight:600; margin-top:12px;}
 
+  /* ── 학습 달력 ─────────────────────────────── */
+  /* 상태 클래스는 cal- 접두사를 붙인다 — .done·.today·.blank 같은 기존 전역 클래스와 겹치지 않게. */
+  .cal-card .card-head{margin-bottom:10px;}
+  .cal-today-btn{
+    border:1.5px solid #C9D5E4; border-radius:7px; padding:5px 9px;
+    background:linear-gradient(180deg,#FFFFFF,#EFF4FA); color:var(--blue-deep);
+    font-size:11px; font-weight:800; letter-spacing:-.01em;
+    box-shadow:0 2px 0 var(--bevel);
+  }
+  .cal-today-btn:active{transform:translateY(1px); box-shadow:0 1px 0 var(--bevel);}
+  .cal-nav{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px;}
+  .cal-month{font-family:var(--font-display); font-size:13.5px; font-weight:400; letter-spacing:.06em; color:var(--navy);}
+  .cal-arrow{
+    width:32px; height:30px; flex:0 0 auto; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    border:1.5px solid #C9D5E4; border-radius:8px;
+    background:linear-gradient(180deg,#FFFFFF,#EFF4FA); color:var(--ink);
+    font-size:15px; font-weight:800; line-height:1;
+    box-shadow:0 2px 0 var(--bevel);
+  }
+  .cal-arrow:active{transform:translateY(1px); box-shadow:0 1px 0 var(--bevel);}
+  .cal-week{display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:5px;}
+  .cal-week span{text-align:center; font-size:10px; font-weight:800; letter-spacing:.06em; color:var(--muted);}
+  .cal-week span.sun{color:#C2635A;}
+  .cal-week span.sat{color:var(--blue-deep);}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px;}
+  .cal-cell{
+    height:42px; padding:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:3px;
+    border:1.5px solid transparent; border-radius:8px;
+    background:#F1F5FA; color:#9AAABF;
+    font-family:var(--font-mono); font-size:11.5px; font-weight:700; line-height:1;
+  }
+  .cal-cell.cal-blank{background:transparent; border-color:transparent; box-shadow:none;}
+  .cal-cell.cal-future{background:#F8FAFD; color:#C8D2DF;}
+  .cal-cell.cal-part{background:#E7F0FE; border-color:#C6DAF7; color:var(--blue-deep);}
+  .cal-cell.cal-done{
+    background:linear-gradient(180deg,#4C90F4 0%,#2563EB 100%); border-color:var(--edge);
+    color:#FFFFFF; box-shadow:0 2px 0 #1D4ED8;
+  }
+  .cal-cell.cal-today{outline:2px solid var(--navy); outline-offset:1px;}
+  .cal-cell.cal-sel{box-shadow:inset 0 -3px 0 0 var(--blue-deep);}
+  .cal-cell.cal-done.cal-sel{box-shadow:inset 0 -3px 0 0 #FFFFFF, 0 2px 0 #1D4ED8;}
+  .cal-cell[disabled]{cursor:default;}
+  .cal-mk{font-family:var(--font-ui); font-size:9px; font-weight:900; line-height:1;}
+  .cal-dot{display:block; width:5px; height:5px; border-radius:50%; background:var(--blue);}
+  .cal-legend{display:flex; align-items:center; gap:13px; margin-top:12px; font-size:10.5px; font-weight:700; color:var(--muted);}
+  .cal-legend span{display:flex; align-items:center; gap:5px;}
+  .clb{
+    width:12px; height:12px; border-radius:3px; display:inline-flex;
+    align-items:center; justify-content:center; border:1px solid transparent;
+    font-style:normal; font-size:8px; font-weight:900; line-height:1;
+  }
+  .clb-done{background:linear-gradient(180deg,#4C90F4,#2563EB); border-color:var(--edge); color:#FFFFFF;}
+  .clb-part{background:#E7F0FE; border-color:#C6DAF7; color:var(--blue-deep);}
+  .clb-rest{background:#F1F5FA; border-color:#DCE5F0;}
+  .cal-sum{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
+    margin-top:13px; padding-top:12px; border-top:2px dotted #DCE5F0;
+  }
+  .cal-sum div{text-align:center;}
+  .cal-sum b{display:block; font-family:var(--font-display); font-size:18px; font-weight:400; line-height:1.2; color:var(--navy);}
+  .cal-sum span{display:block; font-size:10px; font-weight:700; color:var(--muted); margin-top:2px;}
+  .cal-detail{
+    margin-top:13px; padding:12px;
+    border:1.5px solid #D8E2EF; border-radius:10px;
+    background:linear-gradient(180deg,#FFFFFF 0%,#F6FAFF 100%);
+  }
+  .cd-head{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .cd-head b{font-size:12.5px; font-weight:800; color:var(--navy);}
+  .cd-badge{
+    font-size:10px; font-weight:800; line-height:1.3; border-radius:5px;
+    padding:3px 6px; border:1px solid transparent; white-space:nowrap;
+  }
+  .cd-done{color:#0F5AC0; background:#E4EDFC; border-color:#C6DAF7;}
+  .cd-part{color:#8A5A00; background:#FBF3E1; border-color:#E8DCC0;}
+  .cd-rest{color:var(--muted); background:#F1F5FA; border-color:#DCE5F0;}
+  .cd-rows{display:flex; gap:6px; margin-top:9px;}
+  .cd-row{
+    flex:1 1 0; min-width:0; text-align:center;
+    padding:6px 4px; border:1px solid #E1EAF5; border-radius:7px; background:#F4F8FD;
+  }
+  .cd-row span{display:block; font-size:9.5px; font-weight:700; color:var(--muted);}
+  .cd-row b{display:block; font-family:var(--font-mono); font-size:12px; font-weight:800; color:var(--ink); margin-top:1px;}
+  .cd-goal{margin-top:10px;}
+  .cd-goal-top{display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:10.5px; font-weight:700; color:var(--ink);}
+  .cd-goal-top em{font-style:normal; font-size:10px; font-weight:800; color:var(--blue-deep);}
+  .cd-bar{height:7px; margin-top:5px; border:1px solid #DCE5F0; border-radius:2px; background:#E9EFF7; overflow:hidden;}
+  .cd-bar i{display:block; height:100%; background:linear-gradient(180deg,#60A5FA,#2563EB);}
+  .cd-empty{font-size:11.5px; color:var(--muted); font-weight:600; margin-top:6px;}
+  .cal-empty{text-align:center; padding:20px 8px 16px;}
+  .cal-empty b{display:block; font-size:12.5px; font-weight:800; color:var(--ink);}
+  .cal-empty span{display:block; font-size:11.5px; color:var(--muted); font-weight:600; margin-top:5px; line-height:1.6;}
+  .cal-hint{font-size:11px; color:var(--muted); font-weight:600; margin-top:11px; text-align:center;}
+
   /* ── sheet ─────────────────────────────────── */
   .sheet{position:fixed; inset:0; z-index:60; display:flex; align-items:flex-end; justify-content:center;}
   .sheet[hidden]{display:none;}
@@ -2309,6 +2404,9 @@
     .mt-tile,.mt-banner,.gx-pop,.gx-hearts i,.df-card,.gx-over{animation:none !important;}
   }
 
+
+  /* 무료 통계 화면: 학습 달력 아래 한 줄 안내 */
+  .cal-pro-note{font-size:11.5px; color:var(--muted); font-weight:600; line-height:1.6; margin:9px 4px 12px; text-align:center;}
 
   /* ═══════════════ 판매용 PRO 이용권 ═══════════════ */
   .pro-chip{
