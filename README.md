@@ -91,7 +91,7 @@ python3 -m http.server 8000
   consume이 실패해도 이용권은 회수하지 않고 `consumed:false`·`consumeError`·토큰 앞 12자를 남깁니다.
 - UI: 잠금·PRO 화면에서 Play 결제가 가능할 때만 `Google Play로 결제` 버튼 + 가격, 그 아래 환불 안내 한 줄,
   기존 구글 폼 링크는 작은 보조 버튼으로 내립니다. 불가능할 때는 화면·DOM·픽셀 모두 이전과 같습니다.
-- 캐시: `sw.js` CACHE **v20**.
+- 캐시: `sw.js` CACHE를 v20으로 올렸습니다(이어서 들어온 랭킹 작업에서 v21).
 - Play Console에서 할 일(상품 생성·결제 프로필·테스트 트랙·자주 막히는 지점): **`docs/play-billing-setup.md`**
 - 검증: `handoffs/🔐-인앱결제-플레이-빌링-연동-모듈-준비/verify/play_billing_check.py` (가짜 `getDigitalGoodsService`로 74항목),
   `verify/shots.py` (브라우저 화면 이전/이후 픽셀 비교).

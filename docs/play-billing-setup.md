@@ -132,7 +132,7 @@ TWA AAB를 **내부 테스트** 트랙에 업로드합니다.
 | 가격이 앱에 안 나온다 | `getDetails` 실패. 버튼은 정상 동작하므로 결제는 됩니다. 상품 활성 상태·앱 배포 상태를 확인 |
 | 테스트 결제가 실제로 청구된다 | 라이선스 테스터에 계정이 없습니다. 설정 › 라이선스 테스트에 추가하세요 |
 | `Digital Goods API requires a secure context` | `https://` 로 열려야 합니다(GitHub Pages는 https, OK) |
-| 결제 후에도 예전 화면이 보인다 | 서비스 워커 캐시. 이번 배포에서 `sw.js` CACHE를 v20으로 올렸습니다. 그래도 남으면 브라우저 데이터 삭제 또는 앱 재설치 |
+| 결제 후에도 예전 화면이 보인다 | 서비스 워커 캐시. 이번 배포에서 `sw.js` CACHE를 v20으로 올렸습니다(이후 v21). 그래도 남으면 브라우저 데이터 삭제 또는 앱 재설치 |
 | 주소창이 그대로다(TWA 아님) | `assetlinks.json` 누락/오타. `https://anisolco.github.io/.well-known/assetlinks.json` 이 200으로 열리는지 확인 |
 
 ---
