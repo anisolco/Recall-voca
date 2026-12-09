@@ -6335,13 +6335,12 @@
       return html + '</div>';
     }
 
-    html += '<div class="cd-rows">' +
-      '<div class="cd-row"><span>새 단어</span><b>' + info.newCount + '개</b></div>' +
-      '<div class="cd-row"><span>복습</span><b>' + info.reviews + '개</b></div>' +
-      '<div class="cd-row"><span>정답률</span><b>' + (info.rate === null ? '—' : info.rate + '%') + '</b></div>' +
-      '</div>';
-
     if (info.studied) {
+      html += '<div class="cd-rows">' +
+        '<div class="cd-row"><span>새 단어</span><b>' + info.newCount + '개</b></div>' +
+        '<div class="cd-row"><span>복습</span><b>' + info.reviews + '개</b></div>' +
+        '<div class="cd-row"><span>정답률</span><b>' + (info.rate === null ? '—' : info.rate + '%') + '</b></div>' +
+        '</div>';
       var pct = Math.min(100, Math.round(info.newCount / info.target * 100));
       var left = Math.max(0, info.target - info.newCount);
       var goalNote = info.done

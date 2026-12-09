@@ -1300,7 +1300,7 @@
   .cd-goal-top em{font-style:normal; font-size:10px; font-weight:800; color:var(--blue-deep);}
   .cd-bar{height:7px; margin-top:5px; border:1px solid #DCE5F0; border-radius:2px; background:#E9EFF7; overflow:hidden;}
   .cd-bar i{display:block; height:100%; background:linear-gradient(180deg,#60A5FA,#2563EB);}
-  .cd-empty{font-size:11.5px; color:var(--muted); font-weight:600; margin-top:6px;}
+  .cd-empty{font-size:11.5px; color:var(--muted); font-weight:600; margin-top:6px; word-break:keep-all;}
   .cal-empty{text-align:center; padding:20px 8px 16px;}
   .cal-empty b{display:block; font-size:12.5px; font-weight:800; color:var(--ink);}
   .cal-empty span{display:block; font-size:11.5px; color:var(--muted); font-weight:600; margin-top:5px; line-height:1.6;}
