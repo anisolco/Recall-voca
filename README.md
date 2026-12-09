@@ -167,6 +167,25 @@ python3 -m http.server 8000
 - `SpeechSynthesisUtterance`의 `boundary`(word, `charIndex`)로 정확히 맞추고, 250ms 안에 `boundary`가 없는 안드로이드 WebView·기기에서는 글자 수 가중치 타이머가 대신 따라갑니다. 다음 문제로 넘어가거나 다시 들으면 타이머·발화가 함께 정리됩니다.
 - 자동재생이 켜져 있으면 예문을 다 읽을 때까지 피드백 화면을 붙잡습니다(최대 5.2초, 화면을 탭하면 바로 다음 문제).
 
+## 단어 음절 밑줄 — 발음 순서대로 (2026-12-10)
+
+단어를 **음절별로 나눠** 보여 주고, 발음이 시작되면 **첫 음절부터 마지막 음절까지 밑줄이 파란색으로 지나갑니다**.
+글자 사이는 원래 자간 그대로 붙어 있고, 음절 아래에만 얇은 회색 밑줄이 음절마다 놓입니다.
+
+- 표시: `di·cho·to·my` 처럼 음절마다 `<span class="syl">` + 3px 연한 회색 밑줄(음절 사이 1.5px 틈)
+- 재생: 지금 읽는 음절만 **파란 글씨 + 5px 파란 밑줄**로 바뀌고, 발음이 끝나면(`onend`/`onerror`/정지) 전부 원래대로 돌아옵니다.
+- 적용 화면: 새 단어 학습 카드 · 4회 복습(뜻 → 영어 단어) 카드 · 레벨 테스트 · 단어 상세(단어장 › 단어 탭)
+- 적용 재생: `단어 듣기` 버튼 · 1일차 자동재생의 **단어 발음 3회**(예문 차례는 기존 예문 밑줄 따라 읽기)
+- 타이머: 모바일 WebView 는 단어 안쪽 음절 경계(`boundary`)를 주지 않으므로 `utterance.rate`(0.92)와
+  음절 글자 수·모음 수 비중으로 만든 26ms 타이머가 기본입니다. `boundary` 가 들어오면 **앞으로만** 맞춰 줍니다.
+  다음 단어로 넘어가기·수동 재생·학습 그만두기·화면 이탈에서는 타이머와 강조가 함께 정리됩니다.
+- 음절 분할: 사전 없이 도는 경량 함수(`syllabify`) — 모음군을 핵으로 잡고 자음군은 최대 시작자음 원칙,
+  `ch·sh·th·ph·wh·ck·ng·gh·dg·tch` 이중자음과 겹친 자음(`ac·count`, `hap·py`)을 지키고,
+  `-tion/-sion/-ment/-ly/-ness/-less/-able` 접미사, `-Cle`(`lit·tle`), `-ed`(`want·ed`), `-es`(`box·es`), 무음 e를 따로 다룹니다.
+  `i·e·u` 로 시작하는 모음 덩어리(`ient·ion` → `re·sil·ient`, `o·pin·ion`)와 `i+o/a/u`·`u+a/o` 갈림(`ra·di·o`, `dub·i·ous`)도 반영합니다.
+  숙어·구동사는 단어별로 나눠 띄어쓰기를 유지합니다(`ac·count for` → `ac·count · for`).
+- 검증용 읽기 전용 창구: `window.RV_SYL.split('dichotomy')` · `RV_SYL.active()` · `RV_SYL.count(word)`
+
 ## 1회(1일차) 복습 — 뜻 → 영어 단어 고르기
 
 복습의 첫 단계인 **1일차(1회) 복습**만 문제 유형이 다릅니다. 단어를 잊었는지 확인하는 단계라 **한글 뜻을 보여 주고 영어 단어를 고르게** 합니다.
@@ -343,6 +362,12 @@ python3 -m http.server 8000
 카드의 `소리내어 따라해보세요` 줄·진행 배지, `발음 1/3 → 3/3 → 예문 1/2 → 2/2` 순서와 간격,
 다음 단어·수동 발음·탭 이동·설정 OFF·음성 오류에서의 중단 가드, 저장값 무변경(쓰기 0회)을 확인합니다
 (2026-12-09 기준 51/51 통과). 390×844·360×740 화면 스크린샷은 `work/recall-vocab-web/shots/autoplay/`.
+
+단어 음절 분할·밑줄 강조는 `python3 work/recall-vocab-web/build/test_syllable.py web`(또는 `miniapp`) —
+`dichotomy → di·cho·to·my`·`resilient → re·sil·ient`·`account for`·`cat` 등 분할 표본, 학습 카드의 음절 span 과 `data-i` 연속,
+`단어 듣기` 재생 중 음절이 뒤로만 진행해 마지막 음절까지 도달한 뒤 해제되는지, 재생 중 다음 단어·취소에서 강조가 남지 않는지,
+자동재생(발음 3회)과 `boundary` 를 주는 기기에서도 같은 순서인지, 가로 넘침·콘솔 에러 0인지 확인합니다
+(2026-12-10 기준 30/30 통과). 스크린샷은 `work/recall-vocab-web/shots/syllable/`·`shots/syllable-web/`.
 
 약관·정책과 마스터 코드 제거는 `python3 work/recall-vocab-web/build/verify_legal.py` —
 검수용 마스터 코드가 거절되는지, 일반 판매 코드는 그대로 90일 열리는지, 홈 푸터·설정·PRO 시트 세 곳에서
