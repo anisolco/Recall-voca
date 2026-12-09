@@ -55,7 +55,7 @@
      비어 있으면 앱은 "판매처 연결 준비 중" 안내를 보여 줍니다. */
   var PRO_BUY_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform';
 
-  /* 무료 체험: 기초(Level 1) 단어 중 처음 60개.
+  /* 무료 체험: 레벨 테스트로 진단된 내 레벨의 처음 60개(아직 진단 전이면 기초).
      학습·예문 빈칸 시험·1일차/3일차 단기 복습까지 열려 있습니다. */
   var FREE_WORD_LIMIT = 60;
 
@@ -1285,14 +1285,32 @@
     return ww;
   }
 
-  /* 무료 체험에서 쓸 수 있는 단어장: 기초(Level 1) 앞 60개. PRO면 전체. */
+  /* 무료 체험에서 쓸 수 있는 레벨: 레벨 테스트로 진단된 내 레벨. 진단 전에는 기초.
+     숙어·필수(레벨 6·7)는 20문제 진단 대상이 아니므로 무료 체험 레벨로 쓰지 않는다. */
+  function isTrialLevel(key) {
+    return !!key && !!LEVEL_MAP[key] && key !== 'idiom' && key !== 'essential';
+  }
+  function freeLevelKey() {
+    /* 스크립트를 읽는 시점(loadSettings 전)에도 rebuildWords가 돌기 때문에 settings가 비어 있을 수 있다. */
+    var st = settings || {};
+    if (st.levelTested === true && isTrialLevel(st.levelTestLevel)) return st.levelTestLevel;
+    if (isTrialLevel(st.selectedLevel)) return st.selectedLevel;
+    return 'basic';
+  }
+  function freeLevelKo() {
+    var lv = LEVEL_MAP[freeLevelKey()];
+    return lv ? lv.ko : '기초';
+  }
+
+  /* 무료 체험에서 쓸 수 있는 단어장: 내 레벨 앞 60개. PRO면 전체. */
   function visibleWords(all) {
     if (isPro()) return all.slice();
+    var lv = freeLevelKey();
     var out = [];
     for (var i = 0; i < all.length; i++) {
       var w = all[i];
       if (w.custom) continue;
-      if (w.level !== 'basic') continue;
+      if (w.level !== lv) continue;
       out.push(w);
       if (out.length >= FREE_WORD_LIMIT) break;
     }
@@ -1329,15 +1347,16 @@
     ALL_WORDS = list;
     WORDS = visibleWords(list);
     var map = {};
-    /* 검색 인덱스: 단어·뜻·동의어를 미리 소문자로 합쳐 둔다. (6,000개 검색을 가볍게) */
-    for (var k = 0; k < WORDS.length; k++) {
-      var w = WORDS[k];
+    /* 검색 인덱스: 단어·뜻·동의어를 미리 소문자로 합쳐 둔다. (6,000개 검색을 가볍게)
+       무료 체험에서도 레벨 테스트·오답 보기가 전체 레벨 단어를 쓸 수 있도록 ALL_WORDS를 인덱싱한다. */
+    for (var k = 0; k < ALL_WORDS.length; k++) {
+      var w = ALL_WORDS[k];
       map[w.id] = w;
       w._q = (w.word + ' ' + w.meaning + ' ' + w.synonyms.join(' ')).toLowerCase();
     }
     /* 보기 고르기에서 단어마다 정규식을 새로 만들지 않도록 미리 캐시한다. (6,000단어 대비) */
-    for (var k2 = 0; k2 < WORDS.length; k2++) {
-      var w2 = WORDS[k2];
+    for (var k2 = 0; k2 < ALL_WORDS.length; k2++) {
+      var w2 = ALL_WORDS[k2];
       var forms = wordForms(w2.word);
       var alts = [];
       for (var f = 0; f < forms.length; f++) alts.push(forms[f].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -1538,8 +1557,8 @@
     var qs = [];
     for (var li = 0; li < LT_LEVEL_COUNT; li++) {
       var pool = [];
-      for (var i = 0; i < WORDS.length; i++) {
-        if (WORDS[i].level === LEVELS[li].key && !WORDS[i].custom) pool.push(WORDS[i].id);
+      for (var i = 0; i < ALL_WORDS.length; i++) {
+        if (ALL_WORDS[i].level === LEVELS[li].key && !ALL_WORDS[i].custom) pool.push(ALL_WORDS[i].id);
       }
       var pick = ltShuffle(pool);
       for (var k = 0; k < LT_PER_LEVEL && k < pick.length; k++) {
@@ -1561,7 +1580,7 @@
     var used = {};
     used[ltMeaningKey(w.meaning)] = 1;
     var out = [id];
-    var pool = ltShuffle(WORDS);
+    var pool = ltShuffle(ALL_WORDS);
     for (var i = 0; i < pool.length && out.length < 4; i++) {
       var o = pool[i];
       if (!o || o.id === id) continue;
@@ -1585,7 +1604,6 @@
   }
 
   function ltOpen(returnTab) {
-    if (!isPro()) { openProSheet('words'); return; }
     ltReturnTab = returnTab || activeTab || 'home';
     if (ltTimer) { clearTimeout(ltTimer); ltTimer = null; }
     closeSheet();
@@ -1669,6 +1687,7 @@
     settings.levelTestLevel = key;
     settings.levelTestDate = todayKey();
     saveSettings();
+    if (!isPro()) { rebuildWords(); renderAllViews(); syncProChip(); }
     var ko = LEVEL_MAP[key] ? LEVEL_MAP[key].ko : '';
     ltExit();
     if (openPicker) {
@@ -1684,6 +1703,7 @@
     settings.levelTested = true;
     settings.levelTestLevel = '';
     saveSettings();
+    if (!isPro()) { rebuildWords(); renderAllViews(); syncProChip(); }
     var inOnboard = onboardStep === 'leveltest';
     ltExit();
     if (inOnboard) return;   /* 온보딩에서는 4단계(사용법)로 이어진다 */
@@ -1843,7 +1863,7 @@
         '<button class="lt-skip" data-action="lt-pick-level">다른 레벨 직접 고르기</button>' +
       '</div>' +
       '</section>';
-    html += '<p class="home-note">레벨은 학습하면서 언제든 바꿀 수 있어요. 홈의 레벨 카드나 설정에서 다시 진단할 수 있어요.</p>';
+    html += '<p class="home-note">' + (isPro() ? '' : '무료 체험은 ' + lv.ko + ' ' + FREE_WORD_LIMIT + '단어까지 열려요. ') + '레벨은 학습하면서 언제든 바꿀 수 있어요. 홈의 레벨 카드나 설정에서 다시 진단할 수 있어요.</p>';
     return html;
   }
 
@@ -1870,7 +1890,6 @@
   }
 
   function ltRecheckHTML() {
-    if (!isPro()) return '';
     var tested = settings.levelTested === true;
     var lv = LEVEL_MAP[settings.selectedLevel] || null;
     var score = (typeof settings.levelTestScore === 'number') ? settings.levelTestScore : null;
@@ -1939,14 +1958,13 @@
     html += '<div class="gd-actions">' +
       '<button class="btn primary" data-action="intro-tab" data-intro="quiz">다음 · 이론 퀴즈 풀기 ›</button>' +
       (canClose ? '<button class="btn ghost" data-action="guide-close">닫기</button>' : '') +
-      (!canClose && !isPro() ? '<button class="btn ghost" data-action="guide-close">무료 체험 시작하기</button>' : '') +
       '</div>';
     html += '<p class="gd-note">' +
       (isPro()
         ? (tested
           ? '이 화면은 홈의 <b>학습 원리 · 사용법</b>와 설정에서 언제든 다시 볼 수 있어요.'
           : '레벨 테스트는 20문제예요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.')
-        : '지금은 <b>기초 60단어 무료 체험</b>이에요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.') +
+        : '지금은 <b>' + freeLevelKo() + ' ' + FREE_WORD_LIMIT + '단어 무료 체험</b>이에요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.') +
       '</p>';
     html += '</div>';
     return html;
@@ -1998,7 +2016,6 @@
     }
     var back = (guideFrom === 'lt' || guideFrom === 'boot') ? 'home' : activeTab;
     hideGuideView();
-    if (!isPro()) { setTab(back || 'home'); openProSheet('words'); return; }
     ltOpen(back);
   }
 
@@ -2007,8 +2024,10 @@
     hideGuideView();
     if (guideFrom === 'lt' && ltState) { renderLevelTest(); return; }
     if (guideFrom === 'boot' && settings.levelTested !== true) {
-      if (isPro()) { ltOpen('home'); return; }
+      /* 무료도 레벨 테스트로 자기 레벨 60단어를 받는다. 인트로는 여기서 닫힌 것으로 본다. */
       if (settings.introSeen !== true) { settings.introSeen = true; saveSettings(); }
+      ltOpen('home');
+      return;
     }
     setTab(activeTab || 'home');
   }
@@ -2082,7 +2101,7 @@
 
   /* 판매용 웹 빌드에서 무료 상태면 레벨 테스트가 잠겨 있다(build.py의 isPro). */
   function levelTestAvailable() {
-    return !(typeof isPro === 'function' && !isPro());
+    return true;
   }
 
   /* 3단계: 레벨 테스트. 여기서 레벨을 진단하고, 마치면 4단계(사용법)로 이어진다. */
@@ -3499,7 +3518,7 @@
     var html = '<button class="chip ' + (settings.selectedLevel === 'all' ? 'active' : '') + '" data-level="all">전체</button>';
     for (var i = 0; i < LEVELS.length; i++) {
       var l = LEVELS[i];
-      var locked = !isPro() && l.key !== 'basic';
+      var locked = !isPro() && l.key !== freeLevelKey();
       html += '<button class="chip' + (locked ? ' chip-locked' : '') + (settings.selectedLevel === l.key ? ' active' : '') +
         '" data-level="' + l.key + '">' + l.ko + '<i class="grade">' + l.grade + '</i>' + covTag(l.key) +
         (locked ? '<i class="chip-lock">' + SVG_LOCK + '</i>' : '') + '</button>';
@@ -5455,7 +5474,7 @@
     for (var ci = 0; ci < WORDS.length; ci++) { if (WORDS[ci].custom) customCount += 1; }
     html += '<div class="view-head"><h1>단어장</h1><p class="sub">' +
       (isPro() ? numTxt(baseWordCount() - idiomCount()) + '개 단어' + (idiomCount() ? ' + 숙어 ' + numTxt(idiomCount()) + '개' : '') + ' · ' + LEVELS.length + '개 레벨'
-               : numTxt(WORDS.length) + '개 체험 단어 · 전체 ' + numTxt(baseWordCount()) + '단어는 PRO') +
+               : numTxt(WORDS.length) + '개 체험 단어(' + freeLevelKo() + ') · 전체 ' + numTxt(baseWordCount()) + '단어는 PRO') +
       (customCount ? ' · 내 단어 ' + numTxt(customCount) + '개' : '') +
       (curLv ? '<br>내 단어 레벨 <b>' + curLv.ko + '</b> ' + gradeTag(curLv.key) : '') + '</p></div>';
     html += isPro()
@@ -8178,9 +8197,9 @@
     return '<div class="pro-hero">' +
       '<div class="pro-mascot"><img src="silver-heart.jpg" alt="실버 픽셀 하트" decoding="async">' +
       '<span class="pro-lock">' + SVG_LOCK + '</span></div>' +
-      '<div class="pro-hero-body"><p class="pro-kicker">FREE TRIAL · 기초 ' + FREE_WORD_LIMIT + '단어</p>' +
+      '<div class="pro-hero-body"><p class="pro-kicker">FREE TRIAL · ' + freeLevelKo() + ' ' + FREE_WORD_LIMIT + '단어</p>' +
       '<h2 class="pro-title">전체 ' + numTxt(baseWordCount()) + '단어를 열어요</h2>' +
-      '<p class="pro-sub">지금은 기초 ' + WORDS.length + '단어로 학습·시험·단기 복습을 해 볼 수 있어요. ' +
+      '<p class="pro-sub">지금은 ' + freeLevelKo() + ' ' + WORDS.length + '단어로 학습·시험·단기 복습을 해 볼 수 있어요. ' +
       '3개월(90일) 이용권을 등록하면 전체가 열립니다.</p></div></div>';
   }
 
@@ -8281,7 +8300,7 @@
         '<p class="sheet-note" style="margin-top:6px;">3개월 이용권 기간이 만료되었습니다. 새 이용권을 입력해 주세요.</p>';
     }
     return '<button class="setting-row pro-row" data-action="open-pro">' +
-      '<span>' + SVG_LOCK + ' 무료 체험 <b>기초 ' + WORDS.length + '단어</b></span><b>PRO 안내 ›</b></button>' +
+      '<span>' + SVG_LOCK + ' 무료 체험 <b>' + freeLevelKo() + ' ' + WORDS.length + '단어</b></span><b>PRO 안내 ›</b></button>' +
       '<button class="setting-row" data-action="open-pro"><span>3개월 이용권 코드 등록</span><b>입력 ›</b></button>';
   }
 
@@ -8301,7 +8320,7 @@
     }
     var learned = learnedIds().length;
     return '<button class="trial-strip" data-action="open-pro">' + SVG_LOCK +
-      '<span class="ts-txt"><b>무료 체험</b> 기초 ' + WORDS.length + '단어 · ' + learned + '/' + WORDS.length + ' 학습</span>' +
+      '<span class="ts-txt"><b>무료 체험</b> ' + freeLevelKo() + ' ' + WORDS.length + '단어 · ' + learned + '/' + WORDS.length + ' 학습</span>' +
       '<span class="ts-go">전체 ' + numTxt(baseWordCount()) + ' ›</span></button>';
   }
 
@@ -8312,7 +8331,7 @@
       '<div class="pro-card-top"><span class="pro-card-kicker">' + SVG_SPARK + 'PRO 이용권</span>' +
       '<span class="pro-card-badge">3개월 이용권</span></div>' +
       '<h2 class="pro-card-title">외운 단어를<br>한 달 뒤에도 기억하려면</h2>' +
-      '<p class="pro-card-sub">지금은 기초 ' + WORDS.length + '단어 무료 체험 중이에요. 3개월(90일) 이용권을 등록하면 에빙하우스 30일 복습과 전체 ' + numTxt(baseWordCount()) + '단어가 이어져요.</p>' +
+      '<p class="pro-card-sub">지금은 ' + freeLevelKo() + ' ' + WORDS.length + '단어 무료 체험 중이에요. 3개월(90일) 이용권을 등록하면 에빙하우스 30일 복습과 전체 ' + numTxt(baseWordCount()) + '단어가 이어져요.</p>' +
       '<div class="pro-card-list">';
     for (var i = 0; i < PRO_FEATURES.length; i++) {
       html += '<div class="pro-card-item">' + SVG_LOCK + '<span><b>' + PRO_FEATURES[i].title + '</b>' +
@@ -8329,7 +8348,7 @@
   function freePoolDoneHTML() {
     return '<section class="card free-done">' +
       '<p class="fd-kicker">' + SVG_HEART + '무료 체험 완료</p>' +
-      '<h2 class="fd-title">기초 ' + WORDS.length + '단어를 모두 만났어요</h2>' +
+      '<h2 class="fd-title">' + freeLevelKo() + ' ' + WORDS.length + '단어를 모두 만났어요</h2>' +
       '<p class="fd-sub">여기서부터는 3개월 이용권(PRO)이 필요해요. 전체 ' + numTxt(baseWordCount()) + '단어와 30일 장기기억 복습이 이어집니다.</p>' +
       '<button class="btn primary" data-action="open-pro">3개월 이용권 안내</button>' +
       '<p class="fd-note">배운 단어와 복습 일정은 그대로 남아 있어요.</p>' +
@@ -8374,7 +8393,7 @@
       '</div>' +
       '<button class="btn primary" data-action="open-pro">3개월 이용권 안내</button>' +
       '</section>';
-    html += '<p class="home-note">지금은 기초 ' + FREE_WORD_LIMIT + '단어의 학습·시험·단기 복습 기록만 보여요. 복습 일정은 계속 쌓이고 있으니, 3개월 이용권(PRO)을 등록하면 그대로 이어서 볼 수 있어요.</p>';
+    html += '<p class="home-note">지금은 ' + freeLevelKo() + ' ' + FREE_WORD_LIMIT + '단어의 학습·시험·단기 복습 기록만 보여요. 복습 일정은 계속 쌓이고 있으니, 3개월 이용권(PRO)을 등록하면 그대로 이어서 볼 수 있어요.</p>';
     return html;
   }
 
@@ -8407,7 +8426,7 @@
       '에빙하우스 망각곡선에 맞춰 1·3·7·14·30일 복습으로 영어 단어 7,611개를 외우는 웹앱입니다.</p>' +
       '<h4>2. 이용권(유료 서비스)</h4>' +
       '<p>· <b>PRO 3개월 이용권(90일) · 19,900원</b>. 코드를 등록한 날부터 90일이고, 화면에 남은 기간(D-00)이 표시됩니다.<br>' +
-      '· 기간이 끝나면 무료 체험(기초 60단어)으로 돌아가며, 학습 기록은 그대로 남습니다.<br>' +
+      '· 기간이 끝나면 무료 체험(내 레벨 60단어)으로 돌아가며, 학습 기록은 그대로 남습니다.<br>' +
       '· 코드는 기기 1대 기준으로 등록되고, 같은 기기에서 이미 쓴 코드는 다시 등록할 수 없습니다.<br>' +
       '· 코드는 판매처에서만 구입할 수 있고 재판매·공유는 금지됩니다.</p>' +
       '<h4>3. 환불 정책</h4>' +
@@ -8568,8 +8587,8 @@
     html += '<p class="sheet-label">학습 레벨 <span class="sheet-lv">' + (curLv ? curLv.ko : '전체') + '</span>' +
       (curLv ? ' ' + gradeTag(curLv.key) : '') + '</p>';
     html += '<div class="chip-scroll wrap">' + levelChips() + '</div>';
-    html += '<button class="setting-row" data-action="' + (isPro() ? 'lt-retake' : 'open-pro') + '" style="margin-top:9px;">' +
-      '<span>단어 레벨 테스트</span><b>' + (isPro() ? (settings.levelTested ? '다시 보기' : '시작하기') : 'PRO' + ' ' + SVG_LOCK) + '</b></button>';
+    html += '<button class="setting-row" data-action="lt-retake" style="margin-top:9px;">' +
+      '<span>단어 레벨 테스트</span><b>' + (settings.levelTested ? '다시 보기' : '시작하기') + '</b></button>';
     html += '<p class="sheet-label">이용권</p>';
     html += proSettingsRowHTML();
     html += '<button class="setting-row" data-action="open-guide">' +
@@ -8611,7 +8630,7 @@
       (isPro()
         ? (isLifetime() ? 'PRO 이용권(기간 제한 없음)이 활성화되어 있어요.' : 'PRO 이용권이 활성화되어 있어요 · ' + licenseExpiryText() + '까지(D-' + daysLeft() + ').')
         : (licenseExpired() ? '3개월 이용권 기간이 만료되었습니다. 새 이용권을 입력해 주세요.'
-          : '무료 체험은 기초 ' + FREE_WORD_LIMIT + '단어까지이고, 3개월 이용권을 등록하면 나머지 기능이 열립니다.')) + '</p>';
+          : '무료 체험은 ' + freeLevelKo() + ' ' + FREE_WORD_LIMIT + '단어까지이고, 3개월 이용권을 등록하면 나머지 기능이 열립니다.')) + '</p>';
     document.getElementById('sheet-body').innerHTML = html;
     var bf = document.getElementById('backup-file');
     if (bf && bf.addEventListener) bf.addEventListener('change', onBackupFilePicked);
@@ -8914,7 +8933,7 @@
     var ok = key === 'all';
     for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i].key === key) ok = true; }
     if (!ok) return;
-    if (!isPro() && key !== 'all' && key !== 'basic') { openProSheet('words'); return; }
+    if (!isPro() && key !== 'all' && key !== freeLevelKey()) { openProSheet('words'); return; }
     settings.selectedLevel = key;
     saveSettings();
     resetListLimit();
@@ -9139,9 +9158,10 @@
     watchLicenseExpiry();
     /* Play 결제 감지 — 일반 브라우저에서는 아무 것도 바뀌지 않는다. */
     detectPlayBilling();
-    /* 레벨 테스트는 첫 실행 인트로에서 이어서 연다. 이미 인트로를 본 사용자는 홈의
-       「20문제로 내 레벨 진단하기」 카드로 직접 시작한다(무료 체험 중에는 PRO 안내로 연결). */
+    /* 무료도 처음 켜면 인트로 → 레벨 테스트로 이어 자기 레벨을 진단한다. 인트로를 이미 본
+       사용자는 바로 레벨 테스트(미진단) 또는 홈의 「레벨 다시 진단하기」 카드로 이어진다. */
     if (settings.introSeen !== true && settings.levelTested !== true) openGuide('boot');
+    else if (settings.levelTested !== true) ltOpen('home');
   }
 
   boot();
