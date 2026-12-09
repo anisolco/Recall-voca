@@ -1224,8 +1224,9 @@
   }
   .cal-cell.cal-blank{background:transparent; border-color:transparent; box-shadow:none;}
   .cal-cell.cal-future{background:#F8FAFD; color:#C8D2DF;}
-  .cal-cell.cal-future.cal-plan{background:#EEF4FD; border-color:#CFE0F8; color:#4A7CC0;}
   .cal-cell.cal-part{background:#E7F0FE; border-color:#C6DAF7; color:var(--blue-deep);}
+  /* 복습 예정(앞날)·아직 남은 복습(오늘)이 있는 칸 */
+  .cal-cell.cal-plan{background:#EEF4FD; border-color:#CFE0F8; color:#4A7CC0;}
   .cal-cell.cal-done{
     background:linear-gradient(180deg,#4C90F4 0%,#2563EB 100%); border-color:var(--edge);
     color:#FFFFFF; box-shadow:0 2px 0 #1D4ED8;

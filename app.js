@@ -6199,8 +6199,10 @@
         if (!key) { html += '<span class="cal-cell cal-blank" aria-hidden="true"></span>'; continue; }
         var info = calDay(key);
         var future = key > today;
-        /* 앞날은 그날 예정된 복습 수를 점으로 보여 준다 — 기록이 없는 날도 눌러 볼 수 있다. */
+        /* 앞날은 그날 예정된 복습 수를 점으로 보여 준다 — 기록이 없는 날도 눌러 볼 수 있다.
+           오늘은 아직 남은 복습을 같은 빈 점으로 보여 준다(끝낸 날은 ✓ 그대로). */
         var planN = future ? calPlanCount(calPlanOf(key, false)) : 0;
+        var todayPlanN = (!future && key === today) ? calPlanCount(calPlanOf(key, true)) : 0;
         var cls = 'cal-cell';
         if (future) {
           cls += ' cal-future';
@@ -6209,11 +6211,13 @@
         else if (info.done) cls += ' cal-done';
         else if (info.studied) cls += ' cal-part';
         else cls += ' cal-rest';
+        if (!future && !info.done && todayPlanN > 0) cls += ' cal-plan';
         if (key === today) cls += ' cal-today';
         if (key === calSel) cls += ' cal-sel';
         var state = future
           ? (planN > 0 ? '복습 예정 ' + planN + '개' : '아직 오지 않은 날')
-          : (info.done ? '목표 달성' : (info.studied ? '일부 학습' : '쉼'));
+          : (info.done ? '목표 달성' : (todayPlanN > 0 ? '복습 남음 ' + todayPlanN + '개'
+            : (info.studied ? '일부 학습' : '쉼')));
         var aria = (Number(key.slice(5, 7))) + '월 ' + calDayNum(key) + '일 ' +
           CAL_WEEK[parseKey(key).getDay()] + '요일 · ' + state;
         html += '<button class="' + cls + '"' +
@@ -6224,7 +6228,8 @@
           (future
             ? (planN > 0 ? '<i class="cal-dot cal-dot-plan"></i>' : '')
             : (info.done ? '<span class="cal-mk">✓</span>'
-              : (info.studied ? '<i class="cal-dot"></i>' : ''))) +
+              : (todayPlanN > 0 ? '<i class="cal-dot cal-dot-plan"></i>'
+                : (info.studied ? '<i class="cal-dot"></i>' : '')))) +
           '</button>';
       }
     }
@@ -6347,6 +6352,8 @@
         '<em>' + goalNote + '</em></div>' +
         '<div class="cd-bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>';
+    } else if (planned > 0) {
+      html += '<p class="cd-empty">아직 시작하지 않았어요. 홈의 「오늘 복습」에서 ' + planned + '개를 복습할 수 있어요.</p>';
     } else {
       html += '<p class="cd-empty">이 날은 학습 기록이 없어요.</p>';
     }
