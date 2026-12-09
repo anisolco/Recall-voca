@@ -314,8 +314,10 @@ python3 -m http.server 8000
 학습 달력은 `python3 checks/recall-vocab/test_calendar.py` — 월 격자(일요일 시작·일수·요일 정렬·2024-02 윤년 29일·6주짜리 달·
 해 경계 이동), 완료/일부/쉼 분류, 하루 목표를 바꿨을 때의 판정 변화, 연속 학습일 6가지 경우(끊김·오늘 미학습 포함),
 월 요약, 날짜 상세, 오늘 강조, 미래 날짜 비활성, 빈 상태, localStorage 쓰기 0건을 확인합니다(2026-12-09 기준 **106/106 통과**).
-390×844 실제 화면과 날짜 클릭 동작은 `python3 work/recall-vocab-web/build/shots_calendar.py` — **24/24 통과**,
-스크린샷은 `work/recall-vocab-web/shots/calendar/`(기록 있는 달 · 요약/상세 · 날짜 상세 · 기록 없는 달 · 다음 달 · 빈 상태).
+390×844 실제 화면과 날짜 클릭 동작은 `python3 work/recall-vocab-web/build/shots_calendar.py` — **34/34 통과**
+(기록 있는 달 · 날짜 상세 · 기록 없는 달 · 다음 달 · 빈 상태 · 무료 화면 · 320×568 가로 넘침 0 · 콘솔 에러 0),
+스크린샷은 `work/recall-vocab-web/shots/calendar/`. 라이브 화면은 `python3 work/recall-vocab-web/build/live_calendar_check.py`
+— **13/13 통과**(PRO·무료 양쪽에서 달력 표시·날짜 클릭·이전 달 이동·이번 달 복귀).
 
 `python3 work/recall-vocab-web/build/smoke.py` — 로컬 서버 + Playwright 크로미움으로
 390×844 · 320×568, 라이트/다크에서 **첫 실행 온보딩 4단계(이론 → 퀴즈 → 레벨 테스트 → 사용법)** · 무료 체험 ·
