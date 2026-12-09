@@ -413,7 +413,8 @@
     var line;
     if (!best) {
       line = '이 게임은 아직 내 기록이 없어요. 한 판 하고 순위를 확인해 보세요.';
-    } else if (!my || !my.rank) {
+    } else if (!my || !my.rank || !my.total) {
+      /* 아직 서버에 아무 기록도 없으면 순위는 보여 주지 않는다(0명 중 1위 같은 문구 방지). */
       line = '내 최고 <b>' + fmt(best) + '</b>점';
     } else {
       line = '내 최고 <b>' + fmt(best) + '</b>점 · 전체 <b>' + fmt(my.rank) + '위</b>' +
