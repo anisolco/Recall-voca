@@ -76,6 +76,26 @@ python3 -m http.server 8000
 # 브라우저에서 http://localhost:8000
 ```
 
+## Google Play 인앱결제 (2026-12-09)
+
+플레이 스토어에서 설치한 앱(신뢰 웹 활동 · TWA)에서는 PRO 이용권을 **Google Play로 바로 결제**할 수 있고,
+일반 웹 브라우저에서는 **지금과 완전히 똑같이** 동작합니다(구글 폼 구매 → 코드 등록).
+
+- 상품: **`rv_pro_90d`** · 소모성 90일 이용권. 가격은 Play Console에서 정하고, 앱은 `getDetails()` 값을 그대로 표시합니다.
+- 감지: `'getDigitalGoodsService' in window` → `getDigitalGoodsService('https://play.google.com/billing')`.
+  없거나 실패하면 아무 것도 바꾸지 않습니다.
+- 결제: `PaymentRequest`(`supportedMethods: 'https://play.google.com/billing'`, `data:{sku:'rv_pro_90d'}`) → `show()`.
+- 지급: 성공하면 **먼저** `rv_license`에 90일 이용권(코드 등록과 같은 키·같은 모양, `source:'play'`,
+  `expiresAt = max(기존 만료일, 오늘+90일)`) → 그다음 `consume(purchaseToken)`.
+  consume이 실패해도 이용권은 회수하지 않고 `consumed:false`·`consumeError`·토큰 앞 12자를 남깁니다.
+- UI: 잠금·PRO 화면에서 Play 결제가 가능할 때만 `Google Play로 결제` 버튼 + 가격, 그 아래 환불 안내 한 줄,
+  기존 구글 폼 링크는 작은 보조 버튼으로 내립니다. 불가능할 때는 화면·DOM·픽셀 모두 이전과 같습니다.
+- 캐시: `sw.js` CACHE **v20**.
+- Play Console에서 할 일(상품 생성·결제 프로필·테스트 트랙·자주 막히는 지점): **`docs/play-billing-setup.md`**
+- 검증: `handoffs/🔐-인앱결제-플레이-빌링-연동-모듈-준비/verify/play_billing_check.py` (가짜 `getDigitalGoodsService`로 74항목),
+  `verify/shots.py` (브라우저 화면 이전/이후 픽셀 비교).
+- 빌드: `build.py`가 `build/play_billing_rv.js` 모듈을 끼워 넣으므로 다시 빌드해도 결제 모듈이 유지됩니다.
+
 ## 배포
 
 - **GitHub Pages**: `anisolco/Recall-voca`의 `main` 브랜치가 이 폴더 내용입니다. Settings → Pages → Branch `main` / `/ (root)`를 한 번 켜면 https://anisolco.github.io/Recall-voca/ 로 배포됩니다. `.nojekyll` 포함됨.

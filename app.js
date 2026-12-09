@@ -182,6 +182,8 @@
     if (!license || license.plan !== 'pro') return false;
     /* 이미 기기에 저장된 「기간 제한 없음」 이용권은 그대로 인정한다(새로 넣는 경로는 없다). */
     if (isLifetime()) return true;
+    /* 인앱결제(Google Play)로 산 이용권은 코드 해시가 없고 source가 'play'다. 만료일만 본다. */
+    if (license.source === 'play') return expiryMs() > nowMs();
     if (PRO_CODE_SHA256.indexOf(license.hash) < 0) return false;
     return expiryMs() > nowMs();
   }
@@ -281,6 +283,244 @@
     }, 30000);
   }
 
+
+  /* ═══════════════ 1-c. Google Play 인앱결제 (Digital Goods API + PaymentRequest) ═══════════════
+
+     * 일반 웹 브라우저에서는 아무 것도 달라지지 않는다. 'getDigitalGoodsService'가 있는 환경
+       (플레이 스토어에서 설치한 앱 · TWA)에서만 PRO 화면에 「Google Play로 결제」가 나타난다.
+     * 상품은 소모성 90일 이용권 rv_pro_90d 하나. 가격은 Play Console이 정하므로 여기에 적지 않고
+       getDetails()가 돌려준 값을 Intl.NumberFormat으로 그때그때 보여 준다.
+     * 결제가 끝나면 코드 등록과 똑같은 rv_license 키에 같은 모양(plan·activatedAt·expiresAt)으로
+       이용권을 남긴다. 그래서 코드로 연 이용권과 인앱결제로 산 이용권이 같은 방식으로 동작한다.
+     * 소모 처리(consume)가 실패해도 이미 준 이용권은 회수하지 않고, 토큰 앞자리와 실패 시각을
+       라이선스 기록과 콘솔에 남겨 고객 문의 때 확인할 수 있게 한다. */
+
+  var PLAY_SKU = 'rv_pro_90d';
+  var PLAY_SERVICE_ID = 'https://play.google.com/billing';
+  var PLAY_METHOD = 'https://play.google.com/billing';
+  var PLAY_REFUND_NOTE = '결제는 Google Play를 통해 처리되며, 환불은 Google Play 고객센터에서 요청할 수 있습니다';
+
+  var play = { checked: false, supported: false, service: null, details: null, busy: false, msg: '', msgType: '' };
+  var proSheetFeature = '';
+
+  function playReady() {
+    return !!(play.checked && play.supported && play.service);
+  }
+
+  /* getDetails()의 price({currency, value})를 화면 문구로. 값이 없으면 빈 문자열. */
+  function playPriceText() {
+    var price = play.details && play.details.price;
+    if (!price || price.value === null || price.value === undefined || price.value === '') return '';
+    var value = Number(price.value);
+    if (!isFinite(value)) return '';
+    var currency = price.currency || 'KRW';
+    try {
+      return new Intl.NumberFormat('ko-KR', { style: 'currency', currency: currency, maximumFractionDigits: 0 }).format(value);
+    } catch (e) {
+      return (currency === 'KRW') ? value.toLocaleString('ko-KR') + '원' : (String(price.value) + ' ' + currency);
+    }
+  }
+
+  /* 기능 감지 — 없거나 실패하면 supported=false로 두고 화면은 지금과 똑같이 둔다. */
+  function detectPlayBilling() {
+    if (typeof window === 'undefined' || !('getDigitalGoodsService' in window)) {
+      play.checked = true;
+      play.supported = false;
+      return;
+    }
+    var pending;
+    try {
+      pending = window.getDigitalGoodsService(PLAY_SERVICE_ID);
+    } catch (e) {
+      play.checked = true;
+      play.supported = false;
+      console.warn('[play-billing] getDigitalGoodsService 예외 — 웹 결제 흐름을 그대로 씁니다', e);
+      return;
+    }
+    if (!pending || typeof pending.then !== 'function') {
+      play.checked = true;
+      play.supported = false;
+      return;
+    }
+    pending.then(function (service) {
+      play.service = service || null;
+      play.supported = !!(service && typeof service.consume === 'function');
+      play.checked = true;
+      return loadPlayDetails();
+    }, function (err) {
+      play.service = null;
+      play.supported = false;
+      play.checked = true;
+      console.warn('[play-billing] 이 환경에서는 Play 결제를 쓸 수 없어요 — 웹 결제 흐름을 그대로 씁니다', err);
+    }).then(function () {
+      refreshPlaySheet();
+    }, function () {
+      refreshPlaySheet();
+    });
+  }
+
+  /* 상품 정보(가격·이름). 실패하면 가격 없이 버튼만 둔다. */
+  function loadPlayDetails() {
+    var service = play.service;
+    if (!service || typeof service.getDetails !== 'function') return;
+    var pending;
+    try {
+      pending = service.getDetails([PLAY_SKU]);
+    } catch (e) {
+      console.warn('[play-billing] getDetails 예외 — 가격 없이 버튼만 표시', e);
+      return;
+    }
+    if (!pending || typeof pending.then !== 'function') return;
+    return pending.then(function (list) {
+      var item = (list && list.length) ? list[0] : null;
+      play.details = item || null;
+    }, function (err) {
+      play.details = null;
+      console.warn('[play-billing] 상품 정보를 가져오지 못했어요 — 가격 없이 버튼만 표시', err);
+    });
+  }
+
+  /* 감지·결제 상태가 바뀌면 열려 있는 PRO 시트만 다시 그린다(입력하던 코드는 살린다). */
+  function refreshPlaySheet() {
+    if (sheetMode !== 'pro') return;
+    if (!document.getElementById('sheet-body')) return;
+    var input = document.getElementById('pro-code-input');
+    var keep = input ? input.value : '';
+    document.getElementById('sheet-body').innerHTML = proSheetHTML(proSheetFeature);
+    var next = document.getElementById('pro-code-input');
+    if (next && keep) next.value = keep;
+    bindProCodeInput();
+  }
+
+  function bindProCodeInput() {
+    var input = document.getElementById('pro-code-input');
+    if (input && input.addEventListener) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); submitProCode(); }
+      });
+    }
+  }
+
+  /* 결제 성공 → 1) 이 기기에 먼저 90일 지급(만료일은 max(기존 만료일, 오늘+90일)) */
+  function playGrantLicense(token) {
+    var t = nowMs();
+    var base = 0;
+    if (license && license.plan === 'pro' && !isLifetime()) {
+      var prev = expiryMs();
+      if (prev > t) base = prev;
+    }
+    var end = Math.max(base, t + TERM_DAYS * 86400000);
+    var rec = {
+      plan: 'pro', hash: '', source: 'play', sku: PLAY_SKU,
+      activatedAt: new Date(t).toISOString(),
+      expiresAt: new Date(end).toISOString(),
+      lifetime: false,
+      purchaseToken: token ? String(token).slice(0, 12) : '',
+      consumed: false
+    };
+    license = rec;
+    STORE.set(LICENSE_KEY, license);
+    settings.premium_status = true;
+    saveSettings();
+    rebuildWords();
+    syncProChip();
+    renderAllViews();
+    return rec;
+  }
+
+  /* 2) 그다음 consume. 실패해도 지급한 이용권은 회수하지 않고 기록만 남긴다. */
+  function playConsumeToken(token, rec, response) {
+    var head = token ? String(token).slice(0, 12) : '';
+    function completePayment() {
+      if (!response || typeof response.complete !== 'function') return;
+      try { response.complete('success'); } catch (e) { /* 결제 창 정리는 실패해도 넘어간다 */ }
+    }
+    function done(ok, err) {
+      if (license === rec) {
+        rec.consumed = !!ok;
+        if (head) rec.purchaseToken = head;
+        if (!ok) {
+          rec.consumeError = new Date().toISOString() + ' ' +
+            (err && (err.name || err.message) ? String(err.name || err.message) : 'consume 실패');
+        }
+        STORE.set(LICENSE_KEY, license);
+      }
+      if (!ok) {
+        console.warn('[play-billing] consume 실패 — 이용권은 그대로 두고 기록만 남깁니다 · purchaseToken 앞자리 ' +
+          (head || '(없음)') + ' · ' + (err && err.message ? err.message : err), err);
+      }
+    }
+    if (!token) { done(false, new Error('purchaseToken 없음')); completePayment(); return; }
+    var pending;
+    try {
+      pending = play.service.consume(token);
+    } catch (e) {
+      done(false, e); completePayment(); return;
+    }
+    if (!pending || typeof pending.then !== 'function') { done(true, null); completePayment(); return; }
+    pending.then(function () {
+      done(true, null); completePayment();
+    }, function (err) {
+      done(false, err); completePayment();
+    });
+  }
+
+  /* 「Google Play로 결제」 — PaymentRequest.show() → 지급 → consume */
+  function playBuyPro() {
+    if (play.busy || !playReady()) return;
+    if (typeof window === 'undefined' || typeof window.PaymentRequest !== 'function') return;
+    play.busy = true;
+    play.msg = 'Google Play 결제 창을 여는 중이에요…';
+    play.msgType = '';
+    refreshPlaySheet();
+    var request;
+    try {
+      request = new window.PaymentRequest(
+        [{ supportedMethods: PLAY_METHOD, data: { sku: PLAY_SKU } }],
+        { total: { label: 'Total', amount: { currency: 'KRW', value: '0' } } }
+      );
+    } catch (e) {
+      play.busy = false;
+      play.msg = '결제를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      play.msgType = 'err';
+      console.warn('[play-billing] PaymentRequest 생성 실패', e);
+      refreshPlaySheet();
+      return;
+    }
+    request.show().then(function (response) {
+      var token = (response && response.details && response.details.purchaseToken) ? String(response.details.purchaseToken) : '';
+      var rec = playGrantLicense(token);
+      play.busy = false;
+      play.msg = '';
+      play.msgType = '';
+      openProSheet('');
+      toast('Google Play 결제가 끝났어요. ' + licenseExpiryText() + '까지 PRO가 열립니다.');
+      playConsumeToken(token, rec, response);
+    }, function (err) {
+      play.busy = false;
+      var canceled = !!(err && (err.name === 'AbortError' || err.code === 2 || /cancel/i.test(String(err.message || ''))));
+      play.msg = canceled ? '결제를 취소했어요. 필요할 때 다시 눌러 주세요.'
+                          : '결제를 마치지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      play.msgType = canceled ? '' : 'err';
+      if (!canceled) console.warn('[play-billing] 결제 실패', err);
+      refreshPlaySheet();
+    });
+  }
+
+  /* 검증용 읽기 창구 (window.RV_SFX_LOG·RV_GAME과 같은 결). 화면은 이 값을 쓰지 않는다. */
+  try {
+    if (typeof window !== 'undefined') {
+      window.RV_PLAY = {
+        sku: PLAY_SKU,
+        state: function () {
+          return { checked: play.checked, supported: play.supported, hasService: !!play.service,
+                   busy: play.busy, price: playPriceText(), details: play.details };
+        },
+        grant: function (token) { return playGrantLicense(token || ''); },
+        consume: function (token) { /* 검증에서는 쓰지 않는다 */ }
+      };
+    }
+  } catch (e_play) {}
 
   /* 단어 난이도 레벨 옆에 붙는 학년 수준 태그. */
   function gradeTag(key) {
@@ -7582,6 +7822,22 @@
 
   function proBuyHTML() {
     if (isPro()) return '';
+    /* Play 결제가 가능한 환경(플레이 스토어 앱)에서만 나타난다. 그때는 구글 폼 링크를 아래로 내린다. */
+    if (playReady()) {
+      var priceTxt = playPriceText();
+      var html = '<button class="btn primary pro-buy play-buy" data-action="play-buy"' +
+        (play.busy ? ' disabled aria-busy="true"' : '') + '>Google Play로 결제' +
+        (priceTxt ? ' · ' + esc(priceTxt) : '') + '</button>' +
+        '<p class="play-note">' + PLAY_REFUND_NOTE + '</p>';
+      if (play.msg) {
+        html += '<p class="play-msg' + (play.msgType === 'err' ? ' bad' : '') + '" role="status">' + esc(play.msg) + '</p>';
+      }
+      if (PRO_BUY_URL) {
+        html += '<a class="btn ghost small pro-buy pro-buy-alt" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">' +
+          'PRO 이용권 구매 (3개월 · 19,900원)</a>';
+      }
+      return html;
+    }
     if (PRO_BUY_URL) {
       return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 19,900원)</a>';
     }
@@ -7626,15 +7882,11 @@
 
   function openProSheet(feature) {
     sheetMode = 'pro';
+    proSheetFeature = feature || '';
     document.getElementById('sheet-title').textContent = isPro() ? 'PRO 이용권' : '🔒 PRO 이용권';
     document.getElementById('sheet-body').innerHTML = proSheetHTML(feature || '');
     showSheet();
-    var input = document.getElementById('pro-code-input');
-    if (input && input.addEventListener) {
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); submitProCode(); }
-      });
-    }
+    bindProCodeInput();
   }
 
   function submitProCode() {
@@ -8437,6 +8689,7 @@
     if (name === 'open-terms') { openLegalSheet('terms'); return; }
     if (name === 'open-privacy') { openLegalSheet('privacy'); return; }
     if (name === 'apply-code') { submitProCode(); return; }
+    if (name === 'play-buy') { playBuyPro(); return; }
     if (name === 'close-sheet') { closeSheet(); return; }
     if (name === 'test-word') { startSingleWord(el.getAttribute('data-word')); return; }
   }
@@ -8506,6 +8759,8 @@
        이때는 아무것도 저장하지 않는다(버튼을 눌렀을 때만 introSeen을 남긴다). */
     syncProChip();
     watchLicenseExpiry();
+    /* Play 결제 감지 — 일반 브라우저에서는 아무 것도 바뀌지 않는다. */
+    detectPlayBilling();
     /* 레벨 테스트는 첫 실행 인트로에서 이어서 연다. 이미 인트로를 본 사용자는 홈의
        「20문제로 내 레벨 진단하기」 카드로 직접 시작한다(무료 체험 중에는 PRO 안내로 연결). */
     if (settings.introSeen !== true && settings.levelTested !== true) openGuide('boot');
