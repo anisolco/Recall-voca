@@ -23,6 +23,26 @@
   var LEVEL_MAP = {};
   for (var li = 0; li < LEVELS.length; li++) { LEVEL_MAP[LEVELS[li].key] = LEVELS[li]; }
 
+
+  /* ═══════════════ 방문 통계 (GoatCounter) ═══════════════
+     쿠키·개인 식별자는 쓰지 않고 퍼널 단계 이름만 셉니다.
+     광고 차단기·오프라인·count.js 미로드 상태에서도 오류 없이 넘어갑니다. */
+  var TRACK_SEEN = {};
+  function trackEvent(ev, key) {
+    try {
+      if (!ev) return;
+      if (key !== undefined && key !== null) {
+        var k = ev + ':' + key;
+        if (TRACK_SEEN[k]) return;
+        TRACK_SEEN[k] = true;
+      }
+      var gc = (typeof window !== 'undefined') ? window.goatcounter : null;
+      if (gc && typeof gc.count === 'function') {
+        gc.count({ path: ev, title: ev, event: true });
+      }
+    } catch (e) { /* 통계 실패는 앱 동작에 영향을 주지 않습니다 */ }
+  }
+
   /* ═══════════════ 1-b. PRO 이용권 (판매용) ═══════════════ */
 
   /* 구매처 주소. RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼(공개 제출 링크).
@@ -4319,6 +4339,8 @@
   function renderLearn() {
     var view = document.getElementById('view-learn');
     if (!session) { ttStop(); view.innerHTML = idleHTML(); autoSpeakAfterRender(); return; }
+    if (session.phase === 'done') trackEvent('vocab-session-done', session.sid);
+    else trackEvent('vocab-learn-start', session.sid);
     if (session.phase === 'learn') view.innerHTML = learnHTML();
     else if (session.phase === 'recall') view.innerHTML = recallHTML();
     else view.innerHTML = doneHTML();
@@ -8165,13 +8187,13 @@
         html += '<p class="play-msg' + (play.msgType === 'err' ? ' bad' : '') + '" role="status">' + esc(play.msg) + '</p>';
       }
       if (PRO_BUY_URL) {
-        html += '<a class="btn ghost small pro-buy pro-buy-alt" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">' +
+        html += '<a class="btn ghost small pro-buy pro-buy-alt" data-action="buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">' +
           'PRO 이용권 구매 (3개월 · 19,900원)</a>';
       }
       return html;
     }
     if (PRO_BUY_URL) {
-      return '<a class="btn primary pro-buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 19,900원)</a>';
+      return '<a class="btn primary pro-buy" data-action="buy" href="' + esc(PRO_BUY_URL) + '" target="_blank" rel="noopener">PRO 이용권 구매 (3개월 · 19,900원)</a>';
     }
     return '<div class="pro-soon"><b>판매처 연결 준비 중입니다</b>' +
       '<span>3개월(90일) 이용권입니다. 크몽·리틀리 판매 페이지가 열리면 이 자리에서 바로 구매할 수 있어요. ' +
@@ -8215,6 +8237,7 @@
   function openProSheet(feature) {
     sheetMode = 'pro';
     proSheetFeature = feature || '';
+    if (!isPro()) trackEvent('vocab-pro-wall');
     document.getElementById('sheet-title').textContent = isPro() ? 'PRO 이용권' : '🔒 PRO 이용권';
     document.getElementById('sheet-body').innerHTML = proSheetHTML(feature || '');
     showSheet();
@@ -8407,7 +8430,7 @@
       '<h4>5. 이용자의 권리</h4>' +
       '<p>· 자신의 구매 정보에 대한 열람·정정·삭제를 <b>parkpureun419@gmail.com</b> 으로 요청할 수 있고, 요청을 받으면 지체 없이 처리합니다.</p>' +
       '<h4>6. 쿠키·광고</h4>' +
-      '<p>· 자체 쿠키를 쓰지 않고 광고·추적 도구도 넣지 않았습니다. 브라우저 저장소는 학습 기록과 설정을 담는 데만 씁니다.</p>' +
+      '<p>· 광고 도구는 넣지 않았고, 자체 쿠키를 쓰지 않습니다. 방문 통계는 쿠키나 개인 식별자 없이 GoatCounter(goatcounter.com)로 페이지 경로와 학습 단계 이벤트만 익명으로 셉니다(이름·이메일·IP 원본은 저장하지 않습니다). 브라우저 저장소는 학습 기록과 설정을 담는 데만 씁니다.</p>' +
       '<h4>7. 아동의 개인정보</h4>' +
       '<p>· 만 14세 미만 아동의 개인정보를 알면서 수집하지 않으며, 보호자 요청이 있으면 바로 삭제합니다.</p>' +
       '<p class="doc-date">시행일 2026-12-09 · 문의 parkpureun419@gmail.com</p>';
@@ -9032,7 +9055,8 @@
     if (name === 'open-terms') { openLegalSheet('terms'); return; }
     if (name === 'open-privacy') { openLegalSheet('privacy'); return; }
     if (name === 'apply-code') { submitProCode(); return; }
-    if (name === 'play-buy') { playBuyPro(); return; }
+    if (name === 'play-buy') { trackEvent('vocab-pay-click'); playBuyPro(); return; }
+    if (name === 'buy') { trackEvent('vocab-pay-click'); return; }
     if (name === 'close-sheet') { closeSheet(); return; }
     if (name === 'test-word') { startSingleWord(el.getAttribute('data-word')); return; }
   }
