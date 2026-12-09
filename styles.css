@@ -2426,6 +2426,11 @@
   }
 
 
+  /* 레벨 테스트 강조 칩: 5칸에 'INTERMEDIATE'가 잘리지 않도록 영문 라벨을 좁힌다.
+     (한국어 라벨·학년·커버리지가 본문이므로 영문은 보조 표기. 아주 좁은 화면에서는 숨긴다.) */
+  .lt-levels span em{font-size:7.5px; letter-spacing:-.02em; transform:scale(.9);}
+  @media (max-width:360px){ .lt-levels span em{display:none;} }
+
   /* 무료 통계 화면: 학습 달력 아래 한 줄 안내 */
   .cal-pro-note{font-size:11.5px; color:var(--muted); font-weight:600; line-height:1.6; margin:9px 4px 12px; text-align:center;}
 
