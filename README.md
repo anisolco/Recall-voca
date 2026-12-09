@@ -157,6 +157,16 @@ python3 -m http.server 8000
 - 영영 뜻 데이터가 없는 내 단어는 예문 빈칸으로 안전하게 폴백합니다.
 - 데이터: Open English WordNet 2024(CC BY 4.0)의 표제어별 첫 뜻풀이를 단어마다 하나씩 골라 다듬고(평균 51자, 120자 이하), 그 단어 자체가 뜻 안에 나오는 순환 정의는 다음 뜻으로 바꿨습니다. 생성·전수 검증은 `python3 work/recall-vocab-web/build/make_endef.py`.
 
+## 📙 레벨 6 — 숙어·구동사 1,200 (2026-12-09)
+
+수능·모평 지문에 자주 나오는 **구동사·숙어·전치사구·연결어구 1,200개**를 `words_idioms.js`(`window.RV_IDIOMS`)로 더했습니다. 기존 6,000단어(기초~심화 5레벨)는 그대로이고, 전체는 **7,200단어 · 6개 레벨**입니다.
+
+- 항목 스키마는 기존과 같고 `level:'idiom'`, `pos`는 `구동사`(649) · `숙어`(351) · `전치사구`(100) · `연결어구`(100)입니다.
+- `word`에 `account for`처럼 구 전체를 넣고, 예문·제2예문(`ex2.js`)·영영 뜻(`en2.js`)도 1,200개씩 채웠습니다.
+- 레벨 목록·단어장·하루 목표·진행률은 6레벨로 동작하고, **단어 레벨 진단은 기존 5레벨 × 4문제 = 20문제 그대로**입니다(숙어 제외).
+- 무료 체험(기초 60단어)은 그대로이고 숙어는 PRO에서 열립니다.
+- 데이터 생성·전수 검사: `python3 work/recall-vocab-web/build/make_idioms.py` (입력 `work/recall-vocab-web/build/idioms/batch*.tsv`).
+
 ## 🔊 효과음 — 콤보 · 타임어택 · 배틀
 
 오디오 파일 없이 **Web Audio 오실레이터로 만든 8비트 효과음**입니다. 오프라인·PWA에서도 그대로 울립니다.
@@ -267,6 +277,12 @@ python3 -m http.server 8000
 바닥선 하트 -1·일시정지·rAF 정리), 짝 맞추기 게임(감점·판 클리어), 390×844·320×568 가로 넘침 0·콘솔 에러 0을 확인합니다
 (2026-12-09 기준 `web`·`miniapp` 각 **83/83 통과**). 스크린샷은 `work/recall-vocab-web/shots/games-web/`·`games-miniapp/`,
 라이브 확인은 `python3 work/recall-vocab-web/build/live_games_check.py`.
+
+레벨 6 숙어는 `python3 checks/recall-vocab/test_idioms_1200.py` — 7,200단어 구성, id 중복 0, 필드·한글 뜻·예문 12~20단어·표제어 포함,
+제2예문·영영 뜻 연결, 빈칸 치환, 진단 20문제, 숙어 후보 1,200개를 확인합니다(2026-12-09 기준 전항목 통과).
+라이브 화면은 `python3 work/recall-vocab-web/build/live_check_idioms.py` (로컬은 `check_idioms_browser.py`) —
+390×844에서 숙어 칩·단어장 머리말(`6,000개 단어 + 숙어 1,200개 · 6개 레벨`)·학습 카드·빈칸 테스트·7일차 새 예문을 확인하고
+스크린샷은 `work/recall-vocab-web/shots/idioms-live/`.
 
 1일차 자동 재생(발음 3회 · 예문 2회)은 `python3 checks/recall-vocab/test_learn_autoplay.py` —
 카드의 `소리내어 따라해보세요` 줄·진행 배지, `발음 1/3 → 3/3 → 예문 1/2 → 2/2` 순서와 간격,
