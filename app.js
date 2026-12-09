@@ -12,6 +12,12 @@
     { key:'expert',       en:'Expert',       ko:'심화', grade:'고3 심화' }
   ];
 
+  /* 레벨 6 숙어·구동사 — words_idioms.js 가 읽혀 있을 때만 목록에 더한다.
+     (파일이 없거나 테스트처럼 읽지 않는 경우에는 기존 5레벨 그대로 동작한다.) */
+  if (typeof window !== 'undefined' && window.RV_IDIOMS && window.RV_IDIOMS.length) {
+    LEVELS.push({ key:'idiom', en:'Idioms', ko:'숙어', grade:'수능 숙어' });
+  }
+
   var LEVEL_MAP = {};
   for (var li = 0; li < LEVELS.length; li++) { LEVEL_MAP[LEVELS[li].key] = LEVELS[li]; }
 
@@ -32,7 +38,7 @@
   var LICENSE_KEY = 'rv_license';
   var USED_KEY = 'rv_used_codes';
   var PRO_FEATURES = [
-    { key:'words',  title:'전체 6,000단어', desc:'기초·초급·중급·고급·심화 5개 레벨 전부 해금' },
+    { key:'words',  title:'전체 7,200단어', desc:'기초·초급·중급·고급·심화·숙어 6개 레벨 전부 해금' },
     { key:'custom', title:'내 단어 추가', desc:'업무·전공 단어를 직접 넣고 같은 방식으로 복습' },
     { key:'review', title:'오답 복습 · 장기기억 대시보드', desc:'오답 노트, 7·14·30일 복습, 통계 대시보드' },
     { key:'backup', title:'JSON 백업 · 복원', desc:'기기를 바꿔도 학습 기록·복습 일정 그대로' }
@@ -244,7 +250,7 @@
     rebuildWords();
     syncProChip();
     renderAllViews();
-    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 6,000단어가 열립니다.' };
+    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 7,200단어가 열립니다.' };
   }
 
   function renderAllViews() {
@@ -1156,6 +1162,9 @@
      (파일을 읽지 못해도 기본 300단어는 그대로 동작한다.) */
   var EXTRA_WORDS = (typeof window !== 'undefined' && window.RV_WORDS_EXTRA) ? window.RV_WORDS_EXTRA : [];
 
+  /* 레벨 6 숙어·구동사 1,200개 — words_idioms.js 가 먼저 읽혀 window.RV_IDIOMS 에 담긴다. */
+  var IDIOM_WORDS = (typeof window !== 'undefined' && window.RV_IDIOMS) ? window.RV_IDIOMS : [];
+
   /* 3회(7일차) 복습용 두 번째 예문 — ex2.js 가 먼저 읽혀 window.RV_EX2_RAW 에 담긴다.
      "단어ID\t영어 예문\t한글 해석" 줄바꿈 목록. 파일이 없으면 기본 예문으로 폴백한다. */
   var EX2_MAP = {};
@@ -1249,10 +1258,17 @@
     return out;
   }
 
-  /* 기본 6,000단어 수(내 단어 제외) */
+  /* 기본 단어 수(내 단어·숙어 제외) — 6,000 */
   function baseWordCount() {
     var n = 0;
     for (var i = 0; i < ALL_WORDS.length; i++) { if (!ALL_WORDS[i].custom) n += 1; }
+    return n;
+  }
+
+  /* 레벨 6 숙어·구동사 수 — 1,200 */
+  function idiomCount() {
+    var n = 0;
+    for (var i = 0; i < ALL_WORDS.length; i++) { if (!ALL_WORDS[i].custom && ALL_WORDS[i].level === 'idiom') n += 1; }
     return n;
   }
 
@@ -1260,6 +1276,7 @@
     var list = [];
     for (var i = 0; i < BASE_WORDS.length; i++) list.push(normalizeWord(BASE_WORDS[i]));
     for (var e = 0; e < EXTRA_WORDS.length; e++) list.push(normalizeWord(EXTRA_WORDS[e]));
+    for (var d = 0; d < IDIOM_WORDS.length; d++) list.push(normalizeWord(IDIOM_WORDS[d]));
     for (var j = 0; j < customWords.length; j++) list.push(normalizeWord(customWords[j]));
     /* 두 번째 예문을 붙인다. 없는 단어(내 단어·생성 실패)는 그대로 두고 기본 예문으로 낸다. */
     var ex2map = secondExampleMap();
@@ -1453,7 +1470,8 @@
   /* ═══════════════ 2-e. 단어 레벨 테스트(진단) ═══════════════ */
 
   var LT_PER_LEVEL = 4;
-  var LT_SIZE = LT_PER_LEVEL * LEVELS.length;   /* 5레벨 × 4문제 = 20문제 */
+  var LT_LEVEL_COUNT = 5;                       /* 진단은 기초~심화 5레벨만 (숙어 레벨 제외) */
+  var LT_SIZE = LT_PER_LEVEL * LT_LEVEL_COUNT;  /* 5레벨 × 4문제 = 20문제 */
   var LT_FEEDBACK_MS = 560;                     /* 정답/오답 표시 후 자동 진행 */
   var ltState = null;                           /* 진행 중인 진단은 메모리에만 둔다 */
   var ltTimer = null;
@@ -1476,7 +1494,7 @@
   /* 기초 → 심화 순으로 각 레벨 4문제씩, 총 20문제 */
   function ltBuildQuestions() {
     var qs = [];
-    for (var li = 0; li < LEVELS.length; li++) {
+    for (var li = 0; li < LT_LEVEL_COUNT; li++) {
       var pool = [];
       for (var i = 0; i < WORDS.length; i++) {
         if (WORDS[i].level === LEVELS[li].key && !WORDS[i].custom) pool.push(WORDS[i].id);
@@ -1648,7 +1666,7 @@
 
   function ltLevelPills() {
     var html = '';
-    for (var i = 0; i < LEVELS.length; i++) {
+    for (var i = 0; i < LT_LEVEL_COUNT; i++) {
       html += '<span>' + LEVELS[i].ko + '<em>' + LEVELS[i].en + '</em>' +
         '<i class="lt-grade">' + LEVELS[i].grade + '</i></span>';
     }
@@ -1759,7 +1777,7 @@
     var decided = ltState.decided || ltLevelOfScore(score, per);
     var lv = LEVEL_MAP[decided] || LEVELS[0];
     var bars = '';
-    for (var i = 0; i < LEVELS.length; i++) {
+    for (var i = 0; i < LT_LEVEL_COUNT; i++) {
       bars += '<div class="lt-bar' + (per[i] ? ' hit' : '') + '">' +
         '<span class="lt-bar-name">' + LEVELS[i].en + '</span><span class="lt-bar-cells">';
       for (var k = 0; k < LT_PER_LEVEL; k++) bars += '<i class="' + (k < per[i] ? 'on' : '') + '"></i>';
@@ -4452,6 +4470,18 @@
     if (FORM_CACHE[w]) return FORM_CACHE[w];
     var seen = {};
     function add(f) { if (f && f.length > 1 && !seen[f]) seen[f] = 1; }
+    /* 두 단어 이상(숙어·구동사)은 첫 단어의 굴절형까지 함께 찾는다. account for → accounts for */
+    var sp = w.indexOf(' ');
+    if (sp > 0) {
+      var head = w.slice(0, sp), tail = w.slice(sp + 1);
+      var heads = wordForms(head);
+      for (var hh = 0; hh < heads.length; hh++) add(heads[hh] + ' ' + tail);
+      var plist = [];
+      for (var pk in seen) { if (Object.prototype.hasOwnProperty.call(seen, pk)) plist.push(pk); }
+      plist.sort(function (a, b) { return b.length - a.length; });
+      FORM_CACHE[w] = plist;
+      return plist;
+    }
     add(w);
     var last = w.slice(-1);
     var stem = w.slice(0, -1);
@@ -5379,7 +5409,7 @@
     var customCount = 0;
     for (var ci = 0; ci < WORDS.length; ci++) { if (WORDS[ci].custom) customCount += 1; }
     html += '<div class="view-head"><h1>단어장</h1><p class="sub">' +
-      (isPro() ? numTxt(baseWordCount()) + '개 단어 · 5개 레벨'
+      (isPro() ? numTxt(baseWordCount() - idiomCount()) + '개 단어' + (idiomCount() ? ' + 숙어 ' + numTxt(idiomCount()) + '개' : '') + ' · ' + LEVELS.length + '개 레벨'
                : numTxt(WORDS.length) + '개 체험 단어 · 전체 ' + numTxt(baseWordCount()) + '단어는 PRO') +
       (customCount ? ' · 내 단어 ' + numTxt(customCount) + '개' : '') +
       (curLv ? '<br>내 단어 레벨 <b>' + curLv.ko + '</b> ' + gradeTag(curLv.key) : '') + '</p></div>';
