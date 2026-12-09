@@ -1,0 +1,133 @@
+{
+ "corpus": "평가원 수능 영어 2014~2022학년도(듣기 제외) — 98,143토큰, 9,465표현, 6,686표제어",
+ "corpus_source": "github.com/recu3125/2014-2022_CSAT-eng-word-frequency (allwords.csv)",
+ "lemmatizer": "spaCy en_core_web_sm + simplemma + 불규칙 보정표",
+ "function_source": "NLTK English stopwords (198개, nltk 3.10.4)",
+ "total_tokens": 98144,
+ "function_tokens": 47080,
+ "function_share": 48.0,
+ "content_tokens": 51064,
+ "content_lemmas": 6681,
+ "reproduce_curve": [
+  {
+   "rank": 100,
+   "coverage": 60.5
+  },
+  {
+   "rank": 500,
+   "coverage": 75.1
+  },
+  {
+   "rank": 1000,
+   "coverage": 83.1
+  },
+  {
+   "rank": 2000,
+   "coverage": 90.8
+  },
+  {
+   "rank": 3000,
+   "coverage": 94.7
+  },
+  {
+   "rank": 3895,
+   "coverage": 96.7
+  },
+  {
+   "rank": 5891,
+   "coverage": 99.2
+  }
+ ],
+ "levels": [
+  {
+   "level": "basic",
+   "entries": 1200,
+   "cum_lemmas": 1155,
+   "new_lemmas": 1155,
+   "lemmas_in_corpus": 966,
+   "coverage": 68.0,
+   "coverage_pct_int": 68,
+   "added_pp": 20.0,
+   "median_rank": 1259.5,
+   "q1_rank": 481,
+   "q3_rank": 2640,
+   "share_top1000": 43.0,
+   "share_top3000": 79.0
+  },
+  {
+   "level": "beginner",
+   "entries": 1200,
+   "cum_lemmas": 2338,
+   "new_lemmas": 1183,
+   "lemmas_in_corpus": 1013,
+   "coverage": 80.7,
+   "coverage_pct_int": 81,
+   "added_pp": 12.7,
+   "median_rank": 1604,
+   "q1_rank": 735,
+   "q3_rank": 3017,
+   "share_top1000": 33.1,
+   "share_top3000": 74.6
+  },
+  {
+   "level": "intermediate",
+   "entries": 1200,
+   "cum_lemmas": 3526,
+   "new_lemmas": 1188,
+   "lemmas_in_corpus": 822,
+   "coverage": 85.1,
+   "coverage_pct_int": 85,
+   "added_pp": 4.4,
+   "median_rank": 2738.0,
+   "q1_rank": 1657,
+   "q3_rank": 4198,
+   "share_top1000": 10.2,
+   "share_top3000": 55.4
+  },
+  {
+   "level": "advanced",
+   "entries": 1200,
+   "cum_lemmas": 4724,
+   "new_lemmas": 1198,
+   "lemmas_in_corpus": 437,
+   "coverage": 86.4,
+   "coverage_pct_int": 86,
+   "added_pp": 1.3,
+   "median_rank": 3907,
+   "q1_rank": 2607,
+   "q3_rank": 5329,
+   "share_top1000": 3.2,
+   "share_top3000": 31.4
+  },
+  {
+   "level": "expert",
+   "entries": 1200,
+   "cum_lemmas": 5920,
+   "new_lemmas": 1196,
+   "lemmas_in_corpus": 67,
+   "coverage": 86.5,
+   "coverage_pct_int": 87,
+   "added_pp": 0.1,
+   "median_rank": 5432,
+   "q1_rank": 3513,
+   "q3_rank": 5861,
+   "share_top1000": 0.0,
+   "share_top3000": 13.4
+  },
+  {
+   "level": "idiom",
+   "entries": 1200,
+   "cum_lemmas": 5993,
+   "new_lemmas": 73,
+   "lemmas_in_corpus": 615,
+   "coverage": 88.2,
+   "coverage_pct_int": 88,
+   "added_pp": 1.7,
+   "median_rank": 881,
+   "q1_rank": 322,
+   "q3_rank": 2066,
+   "share_top1000": 53.3,
+   "share_top3000": 84.9
+  }
+ ]
+}

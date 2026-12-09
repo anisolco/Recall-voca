@@ -3,19 +3,21 @@
 
   /* ═══════════════ 1. 단어 데이터 ═══════════════ */
 
-  /* grade = 수록 단어 난이도에 맞춘 초1~고3 학년 수준. 마스터 레벨(Lv.1~6)과는 별개다. */
+  /* grade = 수록 단어 난이도에 맞춘 초1~고3 학년 수준. 마스터 레벨(Lv.1~6)과는 별개다.
+     cov = 이 레벨까지 마쳤을 때 평가원 수능 영어 지문에서 덮이는 단어 비율(%).
+     계산 방법·자료는 docs/suneung-coverage.md 에 있다. 학년대와 커버리지 모두 참고용 추정치다. */
   var LEVELS = [
-    { key:'basic',        en:'Basic',        ko:'기초', grade:'초1~초4' },
-    { key:'beginner',     en:'Beginner',     ko:'초급', grade:'초5~중1' },
-    { key:'intermediate', en:'Intermediate', ko:'중급', grade:'중2~고1' },
-    { key:'advanced',     en:'Advanced',     ko:'고급', grade:'고2~고3' },
-    { key:'expert',       en:'Expert',       ko:'심화', grade:'고3 심화' }
+    { key:'basic',        en:'Basic',        ko:'기초', grade:'초1~초4', cov:68 },
+    { key:'beginner',     en:'Beginner',     ko:'초급', grade:'초5~중1', cov:81 },
+    { key:'intermediate', en:'Intermediate', ko:'중급', grade:'중2~고1', cov:85 },
+    { key:'advanced',     en:'Advanced',     ko:'고급', grade:'고2~고3', cov:86 },
+    { key:'expert',       en:'Expert',       ko:'심화', grade:'고3 심화', cov:87 }
   ];
 
   /* 레벨 6 숙어·구동사 — words_idioms.js 가 읽혀 있을 때만 목록에 더한다.
      (파일이 없거나 테스트처럼 읽지 않는 경우에는 기존 5레벨 그대로 동작한다.) */
   if (typeof window !== 'undefined' && window.RV_IDIOMS && window.RV_IDIOMS.length) {
-    LEVELS.push({ key:'idiom', en:'Idioms', ko:'숙어', grade:'수능 숙어' });
+    LEVELS.push({ key:'idiom', en:'Idioms', ko:'숙어', grade:'수능 숙어', cov:88 });
   }
 
   var LEVEL_MAP = {};
@@ -533,6 +535,16 @@
     var l = LEVEL_MAP[key];
     if (!l || !l.grade) return '';
     return '<i class="grade">' + l.grade + '</i>';
+  }
+
+  /* 수능 지문 커버리지 태그 — 레벨 카드·칩·학습 화면에 작게 붙는다. */
+  function covTag(key) {
+    var l = LEVEL_MAP[key];
+    if (!l || !l.cov) return '';
+    return '<i class="cov">수능 약 ' + l.cov + '%</i>';
+  }
+  function covNoteHTML() {
+    return '<p class="cov-note">학년대는 참고용 추정이에요 · 수능 커버리지는 평가원 기출 어휘로 계산했어요</p>';
   }
 
   /* 기본 단어 300개 — 레벨별 60개(기존 71개 + 추가 229개). 기존 단어의 id·내용은 그대로 둔다. */
@@ -1668,7 +1680,8 @@
     var html = '';
     for (var i = 0; i < LT_LEVEL_COUNT; i++) {
       html += '<span>' + LEVELS[i].ko + '<em>' + LEVELS[i].en + '</em>' +
-        '<i class="lt-grade">' + LEVELS[i].grade + '</i></span>';
+        '<i class="lt-grade">' + LEVELS[i].grade + '</i>' +
+        (LEVELS[i].cov ? '<i class="lt-cov">수능 약 ' + LEVELS[i].cov + '%</i>' : '') + '</span>';
     }
     return html;
   }
@@ -3458,7 +3471,7 @@
       var l = LEVELS[i];
       var locked = !isPro() && l.key !== 'basic';
       html += '<button class="chip' + (locked ? ' chip-locked' : '') + (settings.selectedLevel === l.key ? ' active' : '') +
-        '" data-level="' + l.key + '">' + l.ko + '<i class="grade">' + l.grade + '</i>' +
+        '" data-level="' + l.key + '">' + l.ko + '<i class="grade">' + l.grade + '</i>' + covTag(l.key) +
         (locked ? '<i class="chip-lock">' + SVG_LOCK + '</i>' : '') + '</button>';
     }
     return html;
@@ -3494,7 +3507,7 @@
     if (settings.selectedLevel === 'all') return '전체 레벨';
     var l = LEVEL_MAP[settings.selectedLevel];
     if (!l) return '전체 레벨';
-    return l.en + ' · ' + l.ko + ' · ' + l.grade;
+    return l.en + ' · ' + l.ko + ' · ' + l.grade + ' · 수능 약 ' + l.cov + '%';
   }
   function railHTML(p) {
     var step = p ? stepOf(p) : -1;
@@ -5427,6 +5440,7 @@
       '<button class="' + (listView === 'level' ? 'active' : '') + '" data-action="list-view" data-view="level">레벨별</button>' +
       '</div>';
     html += '<div class="chip-scroll">' + levelChips() + '</div>';
+    html += covNoteHTML();
     html += '<div class="chip-scroll">' + statusChips() + '</div>';
     var skN = skippedIds().length;
     if (skN) {
@@ -5521,7 +5535,7 @@
         var litems = [];
         for (var p = 0; p < vis.length; p++) { if (vis[p].level === lv.key) litems.push(vis[p]); }
         if (litems.length === 0) continue;
-        html += '<section class="lvl-group"><h2>' + lv.en + ' <em>' + lv.ko + '</em>' + gradeTag(lv.key) +
+        html += '<section class="lvl-group"><h2>' + lv.en + ' <em>' + lv.ko + '</em>' + gradeTag(lv.key) + covTag(lv.key) +
           '<span>' + litems.length + '</span></h2><div class="wlist">';
         for (var q2 = 0; q2 < litems.length; q2++) html += wordRow(litems[q2]);
         html += '</div></section>';
@@ -5608,7 +5622,7 @@
     for (var i = 0; i < LEVELS.length; i++) {
       var l = LEVELS[i];
       html += '<option value="' + l.key + '"' + (sel === l.key ? ' selected' : '') + '>' +
-        l.ko + ' · ' + l.grade + '</option>';
+        l.ko + ' · ' + l.grade + (l.cov ? ' · 수능 약 ' + l.cov + '%' : '') + '</option>';
     }
     return html;
   }

@@ -1487,6 +1487,27 @@
     font-size:8px; padding:0 3px; margin-left:4px; border-width:1px;
     border-radius:3px; background:transparent; color:inherit; border-color:currentColor; opacity:.55;
   }
+  /* ── 수능 지문 커버리지 배지 ───────────────── */
+  .cov{
+    display:inline-flex; align-items:center; vertical-align:middle;
+    font-family:var(--font-mono); font-size:9.5px; font-weight:700;
+    letter-spacing:-.01em; white-space:nowrap;
+    color:#2F6FD0; background:#EAF3FF;
+    border:1.5px solid #C9DDF6; border-radius:4px; padding:1px 5px;
+  }
+  .chip .cov{
+    font-size:8px; padding:0 3px; margin-left:3px; border-width:1px;
+    border-radius:3px; background:transparent; color:inherit; border-color:currentColor; opacity:.55;
+  }
+  .cov-note{
+    font-size:10.5px; font-weight:600; color:var(--muted);
+    line-height:1.5; margin:-2px 0 10px;
+  }
+  .lt-levels span .lt-cov{
+    display:block; font-style:normal; font-family:var(--font-mono);
+    font-size:6.5px; font-weight:700; letter-spacing:-.03em;
+    color:#2F6FD0; margin-top:1px; white-space:nowrap;
+  }
   .lt-res-level .lt-res-grade{
     display:inline-block; font-family:var(--font-mono); font-size:11px; font-weight:700;
     letter-spacing:0; color:#3E5170; background:#EFF5FD; border:1.5px solid #C9DDF6;
