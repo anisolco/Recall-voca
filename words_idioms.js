@@ -1413,7 +1413,7 @@ window.RV_IDIOMS = [
     ex2:'The number of wild bees is on the decline across the whole region.', ex2Ko:'야생 벌의 수가 지역 전체에서 줄어들고 있다.', level:'idiom' },
   { id:'ph-on-the-verge-of', word:'on the verge of', phonetic:'ɑːn ðə vɜːrdʒ əv', pos:'전치사구', meaning:'~의 직전에, 막 ~하려는', synonyms:['about to', 'on the point of'],
     example:'The old bridge is on the verge of falling into the river.', exampleKo:'그 낡은 다리는 강으로 무너져 내릴 직전이다.',
-    ex2:'She was on the verge of happy tears when the letter finally arrived.', ex2Ko:'편지가 마침내 도착했을 때 그녀는 기쁨의 눈물을 흘리기 직전이었다.', level:'idiom' },
+    ex2:'She was on the verge of tears when the letter finally arrived.', ex2Ko:'편지가 마침내 도착했을 때 그녀는 눈물을 흘리기 직전이었다.', level:'idiom' },
   { id:'ph-on-the-basis-of', word:'on the basis of', phonetic:'ɑːn ðə ˈbeɪsɪs əv', pos:'전치사구', meaning:'~에 근거하여, ~을 바탕으로', synonyms:['based on', 'on the grounds of'],
     example:'Hiring should be decided on the basis of real skill, not age.', exampleKo:'채용은 나이가 아니라 실제 능력에 근거해 결정되어야 한다.',
     ex2:'The court decided the difficult case on the basis of written evidence alone.', ex2Ko:'법원은 서면 증거만을 바탕으로 그 어려운 사건을 판결했다.', level:'idiom' },
