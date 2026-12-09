@@ -3039,6 +3039,13 @@
   }
 
   var dailyCache = {};
+  /* 하루 기록 형식
+       newIds       그날 처음 배운 단어 id
+       reviews      그날 복습한 횟수(재시험 포함)
+       grades/success  채점 횟수·정답 횟수
+       reviewSteps  회차(1~5)별로 복습한 단어 수 — 달력의 회차별 체크가 읽는다 (이번 개선에서 추가)
+       reviewStepIds 회차별 복습 단어 id(같은 단어를 두 번 세지 않으려고 함께 남긴다)
+     옛 기록에는 reviewSteps·reviewStepIds 가 없다. 없으면 붙이지 않고 그대로 둔다(저장 형식 보존). */
   function daily(key) {
     if (!dailyCache[key]) {
       var saved = STORE.get('rv_d_' + key, null);
@@ -3048,6 +3055,8 @@
         if (typeof saved.reviews === 'number') base.reviews = saved.reviews;
         if (typeof saved.grades === 'number') base.grades = saved.grades;
         if (typeof saved.success === 'number') base.success = saved.success;
+        if (saved.reviewSteps && typeof saved.reviewSteps === 'object' && Object.prototype.toString.call(saved.reviewSteps) !== '[object Array]') base.reviewSteps = saved.reviewSteps;
+        if (saved.reviewStepIds && typeof saved.reviewStepIds === 'object' && Object.prototype.toString.call(saved.reviewStepIds) !== '[object Array]') base.reviewStepIds = saved.reviewStepIds;
       }
       dailyCache[key] = base;
     }
@@ -5361,6 +5370,17 @@
       if (d.newIds.indexOf(id) < 0) d.newIds.push(id);
     } else {
       d.reviews = (d.reviews || 0) + 1;
+      /* 이번에 마친 회차(1·3·7·14·30일 중 어느 단계였는지)를 하루 기록에 남긴다.
+         달력이 그날 「1회차 복습 4개」를 ✓로 바꾸는 근거다. */
+      var rvRound = stepOf(prev);
+      if (rvRound >= 1 && rvRound <= 5) {
+        if (!d.reviewStepIds || typeof d.reviewStepIds !== 'object') d.reviewStepIds = {};
+        var rvIds = d.reviewStepIds[rvRound];
+        if (Object.prototype.toString.call(rvIds) !== '[object Array]') rvIds = d.reviewStepIds[rvRound] = [];
+        if (rvIds.indexOf(id) < 0) rvIds.push(id);
+        if (!d.reviewSteps || typeof d.reviewSteps !== 'object') d.reviewSteps = {};
+        d.reviewSteps[rvRound] = rvIds.length;
+      }
     }
     d.grades = (d.grades || 0) + 1;
     if (!missed && (grade === 'good' || grade === 'easy')) d.success = (d.success || 0) + 1;
@@ -5927,13 +5947,17 @@
   }
 
   /* ═══════════════ 9-d. 학습 달력 ═══════════════
-     하루 기록(rv_d_<YYYY-MM-DD>)만 읽어서 그린다. 새 저장 키를 만들지 않고 형식도 그대로 둔다(읽기 전용).
+     하루 기록(rv_d_<YYYY-MM-DD>)과 단어별 복습 일정(rv_p_<id>의 nextReviewDate·step)을 읽어서 그린다.
+     새 저장 키를 만들지 않고 형식도 그대로 둔다(읽기 전용).
 
      판정 기준
        · 학습한 날  = 그날 새 단어나 복습 기록이 하나라도 있는 날
        · 목표 달성  = 그날 새 단어 수 ≥ 지금 하루 목표(settings.dailyTarget)
                       (하루 기록에는 그날의 목표가 저장돼 있지 않아, 지금 목표로 판정한다)
        · 연속 학습일 = 오늘(오늘 기록이 없으면 어제)부터 거슬러 올라가며 학습한 날이 이어진 일수
+       · 예정 복습  = 아직 학습하지 않은 앞날의 rv_p_* 중 nextReviewDate 가 그날인 단어를 회차(step)별로 묶은 것
+                      (오늘은 예정일이 지난 단어도 오늘 할 일로 묶는다)
+       · 회차 완료  = 그날 rv_d_*.reviewSteps 에 남은 회차별 복습 단어 수(기록이 없으면 reviews 수로 대신한다)
   */
 
   var CAL_WEEK = ['일','월','화','수','목','금','토'];
@@ -5941,6 +5965,63 @@
   var calMonth = null;
   /* 상세를 보여 주는 날(YYYY-MM-DD). null 이면 오늘. */
   var calSel = null;
+
+  /* 회차 이름: step 1 = 1일차, 2 = 3일차, 3 = 7일차, 4 = 14일차, 5 = 30일차. step 0 은 같은 날 재시험. */
+  var CAL_ROUND = {
+    0: '재시험',
+    1: '1회차(1일차)',
+    2: '2회차(3일차)',
+    3: '3회차(7일차)',
+    4: '4회차(14일차)',
+    5: '5회차(30일차)'
+  };
+  function calRoundLabel(step) { return CAL_ROUND[step] || (step + '회차'); }
+
+  /* 그날 예정된 복습을 회차(step)별로 묶는다 → { step: [단어 id, ...] }
+     includeOverdue 가 참이면(오늘) 예정일이 지난 단어도 그날 할 일로 본다. */
+  function calPlanOf(key, includeOverdue) {
+    var out = {};
+    for (var id in progress) {
+      if (!Object.prototype.hasOwnProperty.call(progress, id)) continue;
+      var p = progress[id];
+      if (!p || p.skipped === true) continue;
+      if (typeof p.nextReviewDate !== 'string' || p.nextReviewDate.length !== 10) continue;
+      var hit = includeOverdue ? (p.nextReviewDate <= key) : (p.nextReviewDate === key);
+      if (!hit) continue;
+      var st = stepOf(p);
+      if (st < 0) continue;
+      if (!out[st]) out[st] = [];
+      out[st].push(id);
+    }
+    return out;
+  }
+
+  function calPlanCount(plan) {
+    var n = 0;
+    for (var k in plan) {
+      if (Object.prototype.hasOwnProperty.call(plan, k)) n += plan[k].length;
+    }
+    return n;
+  }
+
+  /* 그 달에 예정된 복습 단어 수(달 안내 문구용). */
+  function calMonthPlanCount(month) {
+    var n = 0;
+    for (var id in progress) {
+      if (!Object.prototype.hasOwnProperty.call(progress, id)) continue;
+      var p = progress[id];
+      if (!p || p.skipped === true) continue;
+      if (typeof p.nextReviewDate === 'string' && p.nextReviewDate.indexOf(month + '-') === 0) n += 1;
+    }
+    return n;
+  }
+
+  /* 할 일 한 줄: 끝낸 일은 ✓, 남은 일은 ○ */
+  function calTodoRow(on, text) {
+    return '<div class="cd-todo-row' + (on ? ' on' : '') + '">' +
+      '<i class="cd-mark">' + (on ? '✓' : '○') + '</i>' +
+      '<span>' + esc(text) + '</span></div>';
+  }
 
   function calMonthOf(key) { return String(key).slice(0, 7); }
   function calTodayMonth() { return calMonthOf(todayKey()); }
@@ -6065,8 +6146,6 @@
 
   function calPick(key) {
     if (!key) return;
-    var t = todayKey();
-    if (key > t) return;                 /* 아직 오지 않은 날은 고르지 않는다 */
     calMonth = calMonthOf(key);
     calSel = key;
     calRender();
@@ -6120,23 +6199,32 @@
         if (!key) { html += '<span class="cal-cell cal-blank" aria-hidden="true"></span>'; continue; }
         var info = calDay(key);
         var future = key > today;
+        /* 앞날은 그날 예정된 복습 수를 점으로 보여 준다 — 기록이 없는 날도 눌러 볼 수 있다. */
+        var planN = future ? calPlanCount(calPlanOf(key, false)) : 0;
         var cls = 'cal-cell';
-        if (future) cls += ' cal-future';
+        if (future) {
+          cls += ' cal-future';
+          if (planN > 0) cls += ' cal-plan';
+        }
         else if (info.done) cls += ' cal-done';
         else if (info.studied) cls += ' cal-part';
         else cls += ' cal-rest';
         if (key === today) cls += ' cal-today';
         if (key === calSel) cls += ' cal-sel';
-        var state = future ? '아직 오지 않은 날' : (info.done ? '목표 달성' : (info.studied ? '일부 학습' : '쉼'));
+        var state = future
+          ? (planN > 0 ? '복습 예정 ' + planN + '개' : '아직 오지 않은 날')
+          : (info.done ? '목표 달성' : (info.studied ? '일부 학습' : '쉼'));
         var aria = (Number(key.slice(5, 7))) + '월 ' + calDayNum(key) + '일 ' +
           CAL_WEEK[parseKey(key).getDay()] + '요일 · ' + state;
         html += '<button class="' + cls + '"' +
-          (future ? ' disabled' : ' data-action="cal-day" data-day="' + key + '"') +
+          ' data-action="cal-day" data-day="' + key + '"' +
           (key === today ? ' aria-current="date"' : '') +
           ' aria-label="' + esc(aria) + '">' +
           '<span class="cal-num">' + calDayNum(key) + '</span>' +
-          (info.done && !future ? '<span class="cal-mk">✓</span>'
-            : (info.studied && !future ? '<i class="cal-dot"></i>' : '')) +
+          (future
+            ? (planN > 0 ? '<i class="cal-dot cal-dot-plan"></i>' : '')
+            : (info.done ? '<span class="cal-mk">✓</span>'
+              : (info.studied ? '<i class="cal-dot"></i>' : ''))) +
           '</button>';
       }
     }
@@ -6146,6 +6234,7 @@
       '<span><i class="clb clb-done">✓</i>완료</span>' +
       '<span><i class="clb clb-part"></i>일부</span>' +
       '<span><i class="clb clb-rest"></i>쉼</span>' +
+      '<span><i class="clb clb-plan"></i>복습 예정</span>' +
       '</div>';
 
     var sum = calSummary(month);
@@ -6156,46 +6245,113 @@
       '</div>';
 
     if (calSel && calMonthOf(calSel) === month) html += calDetailHTML(calSel, today);
-    else if (sum.studyDays === 0) html += '<p class="cal-hint">이 달에는 기록이 없어요.</p>';
-    else html += '<p class="cal-hint">날짜를 누르면 그날 기록을 볼 수 있어요.</p>';
+    else {
+      var monthPlans = calMonthPlanCount(month);
+      if (sum.studyDays === 0 && monthPlans === 0) html += '<p class="cal-hint">이 달에는 기록이 없어요.</p>';
+      else if (sum.studyDays === 0) html += '<p class="cal-hint">예정된 복습 ' + monthPlans + '개가 있어요. 날짜를 누르면 그날 할 일을 볼 수 있어요.</p>';
+      else html += '<p class="cal-hint">날짜를 누르면 그날 할 일을 볼 수 있어요.</p>';
+    }
 
     return html;
   }
 
-  /* 날짜를 눌렀을 때 그날 상세 */
+  /* 날짜를 눌렀을 때 그날 할 일과 완료 여부.
+     과거·오늘은 기록(rv_d_*)과 남은 예정(rv_p_*)을, 앞날은 예정만 보여 준다. */
   function calDetailHTML(key, today) {
     var d = parseKey(key);
     var head = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + CAL_WEEK[d.getDay()] + ')';
-    if (key > today) {
-      return '<div class="cal-detail"><div class="cd-head"><b>' + head + '</b></div>' +
-        '<p class="cd-empty">아직 오지 않은 날이에요.</p></div>';
-    }
+    var future = key > today;
     var info = calDay(key);
-    if (!info.studied) {
-      return '<div class="cal-detail"><div class="cd-head"><b>' + head + '</b>' +
-        '<span class="cd-badge cd-rest">쉼</span></div>' +
-        '<p class="cd-empty">이 날은 학습 기록이 없어요.</p></div>';
+    var target = info.target;
+
+    /* 앞날: 그날이 예정일인 단어만. 오늘: 예정일이 지난 단어까지 오늘 할 일로. 과거: 예정 대신 기록만. */
+    var plan = calPlanOf(key, !future);
+    var planned = calPlanCount(plan);
+
+    /* 그날 이미 마친 회차별 복습 수 */
+    var done = {}, doneTotal = 0, legacyReviews = 0;
+    if (!future) {
+      var rec = daily(key);
+      if (rec.reviewSteps && typeof rec.reviewSteps === 'object') {
+        for (var rk in rec.reviewSteps) {
+          if (!Object.prototype.hasOwnProperty.call(rec.reviewSteps, rk)) continue;
+          var rn = Number(rec.reviewSteps[rk]);
+          if (rn > 0) { done[Number(rk)] = rn; doneTotal += rn; }
+        }
+      }
+      if (rec.reviews > 0) legacyReviews = rec.reviews;
     }
-    var pct = Math.min(100, Math.round(info.newCount / info.target * 100));
-    var left = Math.max(0, info.target - info.newCount);
-    var goalNote = info.done
-      ? (info.newCount > info.target ? '+' + (info.newCount - info.target) + '개 더 했어요' : '목표를 채웠어요')
-      : left + '개 남았어요';
-    return '<div class="cal-detail">' +
-      '<div class="cd-head"><b>' + head + '</b>' +
-      '<span class="cd-badge ' + (info.done ? 'cd-done' : 'cd-part') + '">' +
-        (info.done ? '✓ 목표 달성' : '일부 학습') + '</span></div>' +
-      '<div class="cd-rows">' +
-        '<div class="cd-row"><span>새 단어</span><b>' + info.newCount + '개</b></div>' +
-        '<div class="cd-row"><span>복습</span><b>' + info.reviews + '개</b></div>' +
-        '<div class="cd-row"><span>정답률</span><b>' + (info.rate === null ? '—' : info.rate + '%') + '</b></div>' +
-      '</div>' +
-      '<div class="cd-goal">' +
+
+    /* ── 할 일 목록 ── */
+    var rows = '';
+    if (future) {
+      rows += calTodoRow(false, '새 단어 (목표 ' + target + '개)');
+    } else if (info.done) {
+      rows += calTodoRow(true, '새 단어 목표 달성 (' + info.newCount + '/' + target + ')');
+    } else {
+      rows += calTodoRow(false, '새 단어 (' + info.newCount + '/' + target + ')');
+    }
+    for (var st = 1; st <= 5; st++) {
+      var dn = done[st] || 0;
+      var pn = (plan[st] && plan[st].length) ? plan[st].length : 0;
+      if (dn > 0) rows += calTodoRow(true, calRoundLabel(st) + ' 복습 ' + dn + '개');
+      if (pn > 0) rows += calTodoRow(false, calRoundLabel(st) + ' 복습 ' + pn + '개');
+    }
+    if (plan[0] && plan[0].length) rows += calTodoRow(false, calRoundLabel(0) + ' 복습 ' + plan[0].length + '개');
+    /* 회차별 내역이 없는 옛 기록은 복습 횟수만으로 완료를 보여 준다. */
+    if (!future && doneTotal === 0 && legacyReviews > 0) {
+      rows += calTodoRow(true, '복습 ' + legacyReviews + '개 완료');
+    }
+
+    /* ── 머리 배지 ── */
+    var badge;
+    if (future) {
+      badge = planned > 0
+        ? '<span class="cd-badge cd-plan">복습 예정 ' + planned + '개</span>'
+        : '<span class="cd-badge cd-rest">예정</span>';
+    } else if (info.done) {
+      badge = '<span class="cd-badge cd-done">✓ 목표 달성</span>';
+    } else if (planned > 0) {
+      badge = '<span class="cd-badge cd-part">복습 남음 ' + planned + '개</span>';
+    } else if (info.studied) {
+      badge = '<span class="cd-badge cd-part">일부 학습</span>';
+    } else {
+      badge = '<span class="cd-badge cd-rest">쉼</span>';
+    }
+
+    var html = '<div class="cal-detail">' +
+      '<div class="cd-head"><b>' + head + '</b>' + badge + '</div>' +
+      '<div class="cd-todo">' + rows + '</div>';
+
+    if (future) {
+      html += planned === 0
+        ? '<p class="cd-note">이 날은 예정된 복습이 없어요. 새 단어 ' + target + '개를 배우는 날이에요.</p>'
+        : '<p class="cd-note">예정된 복습은 그날 홈의 「오늘 복습」에 뜹니다. 학습 결과에 따라 일정은 바뀔 수 있어요.</p>';
+      return html + '</div>';
+    }
+
+    html += '<div class="cd-rows">' +
+      '<div class="cd-row"><span>새 단어</span><b>' + info.newCount + '개</b></div>' +
+      '<div class="cd-row"><span>복습</span><b>' + info.reviews + '개</b></div>' +
+      '<div class="cd-row"><span>정답률</span><b>' + (info.rate === null ? '—' : info.rate + '%') + '</b></div>' +
+      '</div>';
+
+    if (info.studied) {
+      var pct = Math.min(100, Math.round(info.newCount / info.target * 100));
+      var left = Math.max(0, info.target - info.newCount);
+      var goalNote = info.done
+        ? (info.newCount > info.target ? '+' + (info.newCount - info.target) + '개 더 했어요' : '목표를 채웠어요')
+        : left + '개 남았어요';
+      html += '<div class="cd-goal">' +
         '<div class="cd-goal-top"><span>목표 ' + info.target + '개 중 ' + info.newCount + '개</span>' +
         '<em>' + goalNote + '</em></div>' +
         '<div class="cd-bar"><i style="width:' + pct + '%"></i></div>' +
-      '</div>' +
-      '</div>';
+        '</div>';
+    } else {
+      html += '<p class="cd-empty">이 날은 학습 기록이 없어요.</p>';
+    }
+
+    return html + '</div>';
   }
 
   /* ═══════════════ 9-c. 몬스터 보스전 RPG ═══════════════

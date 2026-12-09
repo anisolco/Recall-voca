@@ -1224,6 +1224,7 @@
   }
   .cal-cell.cal-blank{background:transparent; border-color:transparent; box-shadow:none;}
   .cal-cell.cal-future{background:#F8FAFD; color:#C8D2DF;}
+  .cal-cell.cal-future.cal-plan{background:#EEF4FD; border-color:#CFE0F8; color:#4A7CC0;}
   .cal-cell.cal-part{background:#E7F0FE; border-color:#C6DAF7; color:var(--blue-deep);}
   .cal-cell.cal-done{
     background:linear-gradient(180deg,#4C90F4 0%,#2563EB 100%); border-color:var(--edge);
@@ -1235,6 +1236,8 @@
   .cal-cell[disabled]{cursor:default;}
   .cal-mk{font-family:var(--font-ui); font-size:9px; font-weight:900; line-height:1;}
   .cal-dot{display:block; width:5px; height:5px; border-radius:50%; background:var(--blue);}
+  /* 예정 복습이 있는 앞날: 채우지 않은 작은 점 */
+  .cal-dot-plan{width:6px; height:6px; background:transparent; border:1.5px solid #6E9FE0;}
   .cal-legend{display:flex; align-items:center; gap:13px; margin-top:12px; font-size:10.5px; font-weight:700; color:var(--muted);}
   .cal-legend span{display:flex; align-items:center; gap:5px;}
   .clb{
@@ -1245,6 +1248,8 @@
   .clb-done{background:linear-gradient(180deg,#4C90F4,#2563EB); border-color:var(--edge); color:#FFFFFF;}
   .clb-part{background:#E7F0FE; border-color:#C6DAF7; color:var(--blue-deep);}
   .clb-rest{background:#F1F5FA; border-color:#DCE5F0;}
+  .clb-plan{background:#EEF4FD; border-color:#CFE0F8;}
+  .clb-plan:after{content:''; display:block; width:4px; height:4px; border-radius:50%; border:1px solid #6E9FE0;}
   .cal-sum{
     display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
     margin-top:13px; padding-top:12px; border-top:2px dotted #DCE5F0;
@@ -1265,6 +1270,22 @@
   }
   .cd-done{color:#0F5AC0; background:#E4EDFC; border-color:#C6DAF7;}
   .cd-part{color:#8A5A00; background:#FBF3E1; border-color:#E8DCC0;}
+  .cd-plan{color:#1E4C8A; background:#EEF4FD; border-color:#CFE0F8;}
+  /* 그날 할 일 목록 — 완료는 ✓, 남은 일은 ○ */
+  .cd-todo{display:flex; flex-direction:column; gap:5px; margin-top:9px;}
+  .cd-todo-row{
+    display:flex; align-items:center; gap:7px;
+    padding:7px 9px; border:1px solid #E1EAF5; border-radius:7px; background:#F4F8FD;
+    font-size:11.5px; font-weight:700; letter-spacing:-.01em; color:var(--ink);
+  }
+  .cd-todo-row .cd-mark{
+    flex:0 0 auto; width:13px; text-align:center; font-style:normal;
+    font-family:var(--font-mono); font-size:11px; font-weight:900; line-height:1; color:#B08A3E;
+  }
+  .cd-todo-row span{min-width:0; overflow-wrap:anywhere;}
+  .cd-todo-row.on{background:#E9F1FE; border-color:#C6DAF7; color:#1E4C8A;}
+  .cd-todo-row.on .cd-mark{color:#2563EB;}
+  .cd-note{margin-top:8px; font-size:10.5px; font-weight:700; color:var(--muted); line-height:1.55; word-break:keep-all;}
   .cd-rest{color:var(--muted); background:#F1F5FA; border-color:#DCE5F0;}
   .cd-rows{display:flex; gap:6px; margin-top:9px;}
   .cd-row{
