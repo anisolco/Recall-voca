@@ -1258,7 +1258,7 @@
     return out;
   }
 
-  /* 기본 단어 수(내 단어·숙어 제외) — 6,000 */
+  /* 전체 단어 수(내 단어 제외, 숙어 포함) — 7,200 */
   function baseWordCount() {
     var n = 0;
     for (var i = 0; i < ALL_WORDS.length; i++) { if (!ALL_WORDS[i].custom) n += 1; }
