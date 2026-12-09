@@ -6270,7 +6270,7 @@
     var target = info.target;
 
     /* 앞날: 그날이 예정일인 단어만. 오늘: 예정일이 지난 단어까지 오늘 할 일로. 과거: 예정 대신 기록만. */
-    var plan = calPlanOf(key, !future);
+    var plan = calPlanOf(key, key === today);
     var planned = calPlanCount(plan);
 
     /* 그날 이미 마친 회차별 복습 수 */
@@ -6352,7 +6352,9 @@
         '<div class="cd-bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>';
     } else if (planned > 0) {
-      html += '<p class="cd-empty">아직 시작하지 않았어요. 홈의 「오늘 복습」에서 ' + planned + '개를 복습할 수 있어요.</p>';
+      html += key === today
+        ? '<p class="cd-empty">아직 시작하지 않았어요. 홈의 「오늘 복습」에서 ' + planned + '개를 복습할 수 있어요.</p>'
+        : '<p class="cd-empty">이 날 복습 ' + planned + '개가 아직 남아 있어요. 홈의 「오늘 복습」에서 이어서 할 수 있어요.</p>';
     } else {
       html += '<p class="cd-empty">이 날은 학습 기록이 없어요.</p>';
     }
