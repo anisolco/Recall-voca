@@ -1,4 +1,4 @@
-/* ═══════════════ RECALL VOCAB — 🏆 유저 랭킹 (leaderboard.js) ═══════════════
+/* ═══════════════ 리리 보카 (RIRI VOCAB) — 🏆 유저 랭킹 (leaderboard.js) ═══════════════
    아케이드 게임 3종의 점수를 다른 사람과 겨루는 화면·제출 모듈.
 
    · Firebase SDK를 쓰지 않고 Cloud Firestore REST API만 fetch로 호출한다(번들 0KB).

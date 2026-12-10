@@ -1,4 +1,4 @@
-# RECALL VOCAB — https://anisolco.github.io/Recall-voca/
+# 리리 보카 (RIRI VOCAB) — https://anisolco.github.io/Recall-voca/
 # 검색엔진과 AI 검색·크롤러 모두에게 전체 공개합니다. (최종 정리: 2026-12-09)
 
 User-agent: *

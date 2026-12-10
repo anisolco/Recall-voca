@@ -1,4 +1,4 @@
-# RECALL VOCAB — 판매용 웹앱
+# 리리 보카 (RIRI VOCAB) — 판매용 웹앱
 
 영어 단어 8,751개를 에빙하우스 1·3·7·14·30일 복습으로 외우는 **웹앱(PWA)** 입니다.
 피클 앱 안의 미니앱(`miniapps/recall-vocab/`)은 그대로 두고, **판매·배포용으로 따로 만든 복사본**입니다.
@@ -107,7 +107,7 @@ sitemap.xml           사이트맵 (앱 주소 1개)
 
 - **`robots.txt`** — `User-agent: *`로 전체 허용하고, 주요 AI 크롤러(`GPTBot`·`OAI-SearchBot`·`ChatGPT-User`·`PerplexityBot`·`Perplexity-User`·`ClaudeBot`·`Claude-User`·`Claude-SearchBot`·`Google-Extended`·`Applebot`·`Applebot-Extended`)와 일반 검색엔진(`Googlebot`·`Bingbot`·`Yeti`·`Daumoa`)을 명시 허용. 맨 아래 `Sitemap: https://anisolco.github.io/Recall-voca/sitemap.xml`.
 - **`sitemap.xml`** — 앱 주소 1개(`lastmod` 2026-12-09 · `changefreq` weekly · `priority` 1.0).
-- **`index.html`의 JSON-LD(`@graph`)** — ① `WebSite` ② 운영자 `Person`(안이솔 · 인스타 `minune_living` · 유튜브 `@anisoleco`) ③ `SoftwareApplication`(name `RECALL VOCAB`, applicationCategory `EducationalApplication`, operatingSystem `Web`, featureList: 6,000단어 1·3·7·14·30일 복습 · 발음 3회·예문 2회 자동재생 · 실시간 밑줄 따라 읽기 · 몬스터 보스전 RPG & 콤보 타임어택 등, offers: 무료 체험 0원 + PRO 90일 **19,900원**(구매 구글 폼 주소)) ④ `FAQPage` 4문항(무료 범위 · 1·3·7·14·30일 복습 방식 · 이용권 가격·기간·환불 · 설치와 기록 저장 위치).
+- **`index.html`의 JSON-LD(`@graph`)** — ① `WebSite` ② 운영자 `Person`(안이솔 · 인스타 `minune_living` · 유튜브 `@anisoleco`) ③ `SoftwareApplication`(name `리리 보카 (RIRI VOCAB)`, applicationCategory `EducationalApplication`, operatingSystem `Web`, featureList: 6,000단어 1·3·7·14·30일 복습 · 발음 3회·예문 2회 자동재생 · 실시간 밑줄 따라 읽기 · 몬스터 보스전 RPG & 콤보 타임어택 등, offers: 무료 체험 0원 + PRO 90일 **19,900원**(구매 구글 폼 주소)) ④ `FAQPage` 4문항(무료 범위 · 1·3·7·14·30일 복습 방식 · 이용권 가격·기간·환불 · 설치와 기록 저장 위치).
 - **`<noscript>` 요약** — 자바스크립트를 실행하지 않는 AI 크롤러도 읽을 수 있게 앱 소개·무료 범위·가격·저장 방식을 본문 텍스트로 4문장 넣었습니다(자바스크립트가 켜지면 보이지 않음).
 - **`canonical`** — `https://anisolco.github.io/Recall-voca/` (기존 그대로).
 - **유지 방법** — JSON-LD·noscript는 `work/recall-vocab-web/build/geo-jsonld.html`·`geo-noscript.html`에 있고, `build.py`가 `HEAD`에 자동으로 끼워 넣습니다. 그래서 `build.py`로 다시 빌드해도 사라지지 않습니다. 문구를 고칠 때는 이 두 파일을 고친 뒤 `python3 work/recall-vocab-web/build/build.py`를 다시 돌리세요.
@@ -326,13 +326,13 @@ python3 -m http.server 8000
 
 앱 안에서 바로 열 수 있습니다 — 홈 맨 아래 푸터, **설정 › 약관 · 정책**, **PRO 이용권 시트** 하단의 세 곳에 같은 링크가 있습니다(별도 페이지 이동 없이 시트로 열림).
 
-- **이용약관 · 환불정책**: 서비스명 `RECALL VOCAB` · 운영 `안이솔` · 문의 `parkpureun419@gmail.com`. PRO 3개월 이용권 **19,900원**, 코드 등록일부터 90일, 기간이 끝나면 무료 체험으로 복귀(학습 기록 유지). **코드 발송·활성화 전에는 전액 환불**, 코드를 입력해 활성화한 뒤에는 디지털 콘텐츠 특성상 환불 제한(서비스 오류·미작동은 예외로 전액 환불 또는 재발급). 환불 요청은 문의 메일로 접수하고 영업일 3일 안에 답변.
+- **이용약관 · 환불정책**: 서비스명 `리리 보카 (RIRI VOCAB)` · 운영 `안이솔` · 문의 `parkpureun419@gmail.com`. PRO 3개월 이용권 **19,900원**, 코드 등록일부터 90일, 기간이 끝나면 무료 체험으로 복귀(학습 기록 유지). **코드 발송·활성화 전에는 전액 환불**, 코드를 입력해 활성화한 뒤에는 디지털 콘텐츠 특성상 환불 제한(서비스 오류·미작동은 예외로 전액 환불 또는 재발급). 환불 요청은 문의 메일로 접수하고 영업일 3일 안에 답변.
 - **개인정보 처리방침**: 학습 단어·시험·복습 기록은 서버로 보내지 않고 사용자 기기 브라우저(`localStorage`)에만 저장. 이용권 구매(구글 폼) 때 코드 발급·만료 안내를 위해 **이름(또는 닉네임)·이메일/연락처·입금자명**만 받고, 만료·안내가 끝나면 파기. **유저 랭킹 참여 시 닉네임·점수·콤보·익명 기기 ID·제출 시각**, 신고 시 신고한 항목 ID·닉네임·사유·시각이 서버(Firebase Firestore)에 저장됩니다. 제3자 판매·제공 없음, 광고·추적 도구 없음. 방문 통계는 쿠키·개인 식별자 없이 GoatCounter로 경로와 학습 단계 이벤트만 집계.
 - 개인정보 처리방침 시행일 `2026-12-10`(랭킹·신고 항목 추가), 이용약관·환불정책 시행일 `2026-12-09`.
 
 ## PRO 설정
 
-1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 19,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
+1. **구매처 연결**: `app.js`의 `var PRO_BUY_URL`은 리리 보카 (RIRI VOCAB) PRO 3개월(90일) 이용권 신청 구글 폼의 공개 제출 링크(`https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform`)로 연결되어 있습니다. 앱의 PRO 화면과 PRO 카드는 이 주소로 **PRO 이용권 구매 (3개월 · 19,900원)** 버튼을 띄웁니다. 비워 두면 "판매처 연결 준비 중입니다" 안내가 나갑니다. 폼을 새로 만들었을 때만 `build.py`의 `PRO_BUY_URL`을 바꾸고 다시 빌드하세요.
 2. **코드 발급/해시**: `work/recall-vocab-web/build/make_codes.py`가 `RV-XXXX-XXXX` 50개와 SHA-256 해시를 만들어
    - `work/recall-vocab-web/build/codes.json` (해시 원본)
    - `downloads/recall_vocab_pro_codes.md` (판매자 보관용 코드표)

@@ -57,7 +57,7 @@
 
   /* ═══════════════ 1-b. PRO 이용권 (판매용) ═══════════════ */
 
-  /* 구매처 주소. RECALL VOCAB PRO 3개월(90일) 이용권 신청 구글 폼(공개 제출 링크).
+  /* 구매처 주소. 리리 보카(RIRI VOCAB) PRO 3개월(90일) 이용권 신청 구글 폼(공개 제출 링크).
      비어 있으면 앱은 "판매처 연결 준비 중" 안내를 보여 줍니다. */
   var PRO_BUY_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdCuAgvHVkgWU6YbHzTGdb76Y-btIOuHDF-pAX6ff-r3UyFww/viewform';
 
@@ -2072,7 +2072,7 @@
       exp: '완전히 잊기 직전에 머릿속에서 <b>억지로 꺼내는 인출 자극</b>이 장기기억을 만들어요.'
     },
     {
-      q: 'RECALL VOCAB에서 예문 빈칸 시험을 <b>3번 틀리면</b> 어떻게 될까요?',
+      q: '리리 보카(RIRI VOCAB)에서 예문 빈칸 시험을 <b>3번 틀리면</b> 어떻게 될까요?',
       opts: ['그냥 통과', '1일차로 돌아가 처음부터 다시 복습'],
       answer: 1,
       exp: '기억이 약한 단어는 <b>1일차부터 다시 다져야</b> 진짜 내 단어가 됩니다.'
@@ -5720,7 +5720,7 @@
     var rows = '';
     for (var i = 0; i < words.length; i++) rows += wrongRowHTML(words[i], movedIds);
     return '<section class="wrong-review" aria-label="이번에 틀린 단어 복습">' +
-      '<span class="wr-kicker">RECALL CHECK</span>' +
+      '<span class="wr-kicker">RIRI CHECK</span>' +
       '<span class="wr-title">이번에 틀린 단어 <b>' + words.length + '</b>개 · 바로 복습하기</span>' +
       '<p class="wr-note">뜻과 발음을 한 번 더 듣고, 예문으로 쓰임을 확인해 보세요.</p>' +
       '<button class="wr-play' + (wrongPlay.on ? ' on' : '') + '" data-action="listen-wrongs" aria-pressed="' +
@@ -9015,14 +9015,14 @@
       '<span class="dot" aria-hidden="true">·</span>' +
       '<button class="link" data-action="open-privacy">개인정보 처리방침</button>' +
       '</div>' +
-      '<p class="legal-copy">RECALL VOCAB · 운영 안이솔 · 문의 parkpureun419@gmail.com</p>' +
+      '<p class="legal-copy">리리 보카 (RIRI VOCAB) · 운영 안이솔 · 문의 parkpureun419@gmail.com</p>' +
       '</div>';
   }
 
   function termsDocHTML() {
-    return '<p class="doc-lead">RECALL VOCAB(이하 “서비스”)를 이용해 주셔서 감사합니다. 아래 내용은 서비스 이용 조건과 3개월 이용권의 환불 기준입니다.</p>' +
+    return '<p class="doc-lead">리리 보카(RIRI VOCAB, 이하 “서비스”)를 이용해 주셔서 감사합니다. 아래 내용은 서비스 이용 조건과 3개월 이용권의 환불 기준입니다.</p>' +
       '<h4>1. 서비스</h4>' +
-      '<p>서비스명 <b>RECALL VOCAB</b> · 운영 <b>안이솔</b> · 문의 <b>parkpureun419@gmail.com</b><br>' +
+      '<p>서비스명 <b>리리 보카 (RIRI VOCAB)</b> · 운영 <b>안이솔</b> · 문의 <b>parkpureun419@gmail.com</b><br>' +
       '에빙하우스 망각곡선에 맞춰 1·3·7·14·30일 복습으로 영어 단어 8,751개를 외우는 웹앱입니다.</p>' +
       '<h4>2. 이용권(유료 서비스)</h4>' +
       '<p>· <b>PRO 3개월 이용권(90일) · 19,900원</b>. 코드를 등록한 날부터 90일이고, 화면에 남은 기간(D-00)이 표시됩니다.<br>' +
@@ -9040,11 +9040,11 @@
       '<h4>5. 서비스 변경·중단</h4>' +
       '<p>· 기능 개선이나 점검으로 내용이 바뀔 수 있고, 중요한 변경은 앱 화면에서 알려 드립니다.<br>' +
       '· 이용권 기간 중 서비스가 영구히 종료되면 남은 기간에 비례해 환불해 드립니다.</p>' +
-      '<p class="doc-date">시행일 2026-12-09 · RECALL VOCAB (운영 안이솔)</p>';
+      '<p class="doc-date">시행일 2026-12-10 · 리리 보카 (RIRI VOCAB) · 운영 안이솔</p>';
   }
 
   function privacyDocHTML() {
-    return '<p class="doc-lead">RECALL VOCAB는 학습에 필요한 최소한의 정보만 다룹니다. 학습 기록은 서버로 보내지 않고 이용자 기기의 브라우저에만 저장합니다.</p>' +
+    return '<p class="doc-lead">리리 보카(RIRI VOCAB)는 학습에 필요한 최소한의 정보만 다룹니다. 학습 기록은 서버로 보내지 않고 이용자 기기의 브라우저에만 저장합니다.</p>' +
       '<h4>1. 수집하는 정보</h4>' +
       '<p>· <b>학습 기록</b>(외운 단어, 시험·복습 결과, 복습 일정, 설정, 내 단어): 서버가 아닌 이용자 기기의 브라우저 저장소(localStorage)에만 저장되며, 운영자는 이 기록을 볼 수 없습니다.<br>' +
       '· <b>이용권 구매 정보</b>(구글 폼 신청 시): 이름 또는 닉네임, 이메일 또는 연락처, 입금자명 — 이용권 코드 발급과 만료·이용 안내를 위해서만 받습니다.<br>' +
@@ -9330,7 +9330,9 @@
 
   /* ═══════════════ 10-b. 학습 기록 백업 · 복원 (JSON) ═══════════════ */
 
-  var BACKUP_APP = 'RECALL VOCAB';
+  var BACKUP_APP = 'RIRI VOCAB';
+  /* 이름을 '리리 보카'로 바꾸기 전에 내보낸 백업 파일도 그대로 복원한다. */
+  var BACKUP_APP_LEGACY = ['RECALL VOCAB'];
   var BACKUP_KIND = 'recall-vocab-backup';
   var BACKUP_VERSION = 1;
 
@@ -9433,7 +9435,7 @@
   function importBackupObject(obj) {
     if (!isPro()) { openProSheet('backup'); return { ok: false, count: 0 }; }
     if (!obj || typeof obj !== 'object') { toast('백업 파일 형식이 아니에요.'); return { ok: false, count: 0 }; }
-    if (obj.app && obj.app !== BACKUP_APP) { toast('RECALL VOCAB 백업 파일이 아니에요.'); return { ok: false, count: 0 }; }
+    if (obj.app && obj.app !== BACKUP_APP && BACKUP_APP_LEGACY.indexOf(obj.app) < 0) { toast('리리 보카(RIRI VOCAB) 백업 파일이 아니에요.'); return { ok: false, count: 0 }; }
     var src = null;
     if (obj.keys && typeof obj.keys === 'object') src = obj.keys;
     else if (obj.data && typeof obj.data === 'object') src = obj.data;
