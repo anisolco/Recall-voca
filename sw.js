@@ -1,6 +1,6 @@
 /* 리리 보카 (RIRI VOCAB) 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v39';
+const CACHE = 'recall-vocab-web-v40';
 const ASSETS = [
   './',
   'index.html',
@@ -14,12 +14,13 @@ const ASSETS = [
   'ex2.js',
   'en2.js',
   'silver-heart.jpg',
+  'riri-icon.png',
   'fonts/Galmuri11.woff2',
-  'manifest.json?v=3',
-  'icons/icon-192.png?v=3',
-  'icons/icon-512.png?v=3',
-  'icons/icon-maskable-512.png?v=3',
-  'icons/apple-touch-icon.png?v=3'
+  'manifest.json?v=4',
+  'icons/icon-192.png?v=4',
+  'icons/icon-512.png?v=4',
+  'icons/icon-maskable-512.png?v=4',
+  'icons/apple-touch-icon.png?v=4'
 ];
 
 self.addEventListener('install', event => {
