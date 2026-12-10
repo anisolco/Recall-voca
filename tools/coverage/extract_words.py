@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent                      # releases/recall-vocab-web
 SRC = ROOT.parent.parent / 'miniapps/recall-vocab'   # 워크스페이스의 miniapps/
 
-FILES = ['index.html', 'words_extra.js', 'words_idioms.js', 'words_essential.js']
+FILES = ['index.html', 'words_extra.js', 'words_idioms.js', 'words_essential.js', 'words_advanced.js']
 ENTRY = re.compile(r"\{ id:'([^']*)', word:'([^']*)'(.{0,600}?)level:'([a-z]+)'", re.S)
 
 
@@ -23,7 +23,7 @@ def main():
         for m in ENTRY.finditer(text):
             words.append({'id': m.group(1), 'word': m.group(2), 'level': m.group(4)})
     out = HERE / 'words.json'
-    out.write_text(json.dumps(words, ensure_ascii=False, indent=0), encoding='utf-8')
+    out.write_text(json.dumps(words, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     counts = {}
     for w in words:
         counts[w['level']] = counts.get(w['level'], 0) + 1

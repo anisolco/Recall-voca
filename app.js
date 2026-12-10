@@ -26,6 +26,12 @@
     LEVELS.push({ key:'essential', en:'Essential', ko:'필수', grade:'수능 빈출', cov:92 });
   }
 
+  /* 레벨 8 고난도 — 평가원 수능 기출 2,601위 이후 미수록 고난도 1,140단어.
+     words_advanced.js 가 읽혀 있을 때만 목록에 더한다. */
+  if (typeof window !== 'undefined' && window.RV_ADVANCED && window.RV_ADVANCED.length) {
+    LEVELS.push({ key:'hard', en:'Advanced+', ko:'고난도', grade:'수능 고난도', cov:93 });
+  }
+
   var LEVEL_MAP = {};
   for (var li = 0; li < LEVELS.length; li++) { LEVEL_MAP[LEVELS[li].key] = LEVELS[li]; }
 
@@ -66,7 +72,7 @@
   var LICENSE_KEY = 'rv_license';
   var USED_KEY = 'rv_used_codes';
   var PRO_FEATURES = [
-    { key:'words',  title:'전체 7,611단어', desc:'기초·초급·중급·고급·심화·숙어·필수 7개 레벨 전부 해금' },
+    { key:'words',  title:'전체 8,751단어', desc:'기초·초급·중급·고급·심화·숙어·필수·고난도 8개 레벨 전부 해금' },
     { key:'custom', title:'내 단어 추가', desc:'업무·전공 단어를 직접 넣고 같은 방식으로 복습' },
     { key:'review', title:'오답 복습 · 장기기억 대시보드', desc:'오답 노트, 7·14·30일 복습, 통계 대시보드' },
     { key:'backup', title:'JSON 백업 · 복원', desc:'기기를 바꿔도 학습 기록·복습 일정 그대로' }
@@ -278,7 +284,7 @@
     rebuildWords();
     syncProChip();
     renderAllViews();
-    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 7,611단어가 열립니다.' };
+    return { ok: true, msg: '3개월 이용권이 활성화되었어요. ' + licenseExpiryText() + '까지 전체 8,751단어가 열립니다.' };
   }
 
   function renderAllViews() {
@@ -1206,6 +1212,9 @@
   /* 레벨 7 필수 보충 411개 — words_essential.js 가 먼저 읽혀 window.RV_ESSENTIAL 에 담긴다. */
   var ESSENTIAL_WORDS = (typeof window !== 'undefined' && window.RV_ESSENTIAL) ? window.RV_ESSENTIAL : [];
 
+  /* 레벨 8 고난도 1,140개 — words_advanced.js 가 먼저 읽혀 window.RV_ADVANCED 에 담긴다. */
+  var ADVANCED_WORDS = (typeof window !== 'undefined' && window.RV_ADVANCED) ? window.RV_ADVANCED : [];
+
   /* 3회(7일차) 복습용 두 번째 예문 — ex2.js 가 먼저 읽혀 window.RV_EX2_RAW 에 담긴다.
      "단어ID\t영어 예문\t한글 해석" 줄바꿈 목록. 파일이 없으면 기본 예문으로 폴백한다. */
   var EX2_MAP = {};
@@ -1266,7 +1275,7 @@
   var CUSTOM_KEY = 'rv_custom_words';
   var customWords = [];
   var WORDS = [];        /* 지금 이 이용권으로 쓸 수 있는 단어 */
-  var ALL_WORDS = [];    /* 7,611단어 전체 + 내 단어 */
+  var ALL_WORDS = [];    /* 8,751단어 전체 + 내 단어 */
   var WORD_MAP = {};
 
   function normalizeWord(ww) {
@@ -1288,7 +1297,7 @@
   /* 무료 체험에서 쓸 수 있는 레벨: 레벨 테스트로 진단된 내 레벨. 진단 전에는 기초.
      숙어·필수(레벨 6·7)는 20문제 진단 대상이 아니므로 무료 체험 레벨로 쓰지 않는다. */
   function isTrialLevel(key) {
-    return !!key && !!LEVEL_MAP[key] && key !== 'idiom' && key !== 'essential';
+    return !!key && !!LEVEL_MAP[key] && key !== 'idiom' && key !== 'essential' && key !== 'hard';
   }
   function freeLevelKey() {
     /* 스크립트를 읽는 시점(loadSettings 전)에도 rebuildWords가 돌기 때문에 settings가 비어 있을 수 있다. */
@@ -1317,7 +1326,7 @@
     return out;
   }
 
-  /* 전체 단어 수(내 단어 제외, 숙어·필수 포함) — 7,611 */
+  /* 전체 단어 수(내 단어 제외, 숙어·필수·고난도 포함) — 8,751 */
   function baseWordCount() {
     var n = 0;
     for (var i = 0; i < ALL_WORDS.length; i++) { if (!ALL_WORDS[i].custom) n += 1; }
@@ -1337,6 +1346,7 @@
     for (var e = 0; e < EXTRA_WORDS.length; e++) list.push(normalizeWord(EXTRA_WORDS[e]));
     for (var d = 0; d < IDIOM_WORDS.length; d++) list.push(normalizeWord(IDIOM_WORDS[d]));
     for (var s = 0; s < ESSENTIAL_WORDS.length; s++) list.push(normalizeWord(ESSENTIAL_WORDS[s]));
+    for (var h = 0; h < ADVANCED_WORDS.length; h++) list.push(normalizeWord(ADVANCED_WORDS[h]));
     for (var j = 0; j < customWords.length; j++) list.push(normalizeWord(customWords[j]));
     /* 두 번째 예문을 붙인다. 없는 단어(내 단어·생성 실패)는 그대로 두고 기본 예문으로 낸다. */
     var ex2map = secondExampleMap();
@@ -1347,7 +1357,7 @@
     ALL_WORDS = list;
     WORDS = visibleWords(list);
     var map = {};
-    /* 검색 인덱스: 단어·뜻·동의어를 미리 소문자로 합쳐 둔다. (6,000개 검색을 가볍게)
+    /* 검색 인덱스: 단어·뜻·동의어를 미리 소문자로 합쳐 둔다. (8,751개 검색을 가볍게)
        무료 체험에서도 레벨 테스트·오답 보기가 전체 레벨 단어를 쓸 수 있도록 ALL_WORDS를 인덱싱한다. */
     for (var k = 0; k < ALL_WORDS.length; k++) {
       var w = ALL_WORDS[k];
@@ -7879,7 +7889,7 @@
   }
 
   /* ═══════════════ 9-f. 🎮 게임 챌린지 — 3목숨 서바이벌 · 떨어지는 단어 막기 · 짝 맞추기 ═══════════════
-     배운 단어(무료 체험 60단어 / PRO 6,000단어 중 지금 쓸 수 있는 단어)에서 출제하는 아케이드.
+     배운 단어(무료 체험 60단어 / PRO 8,751단어 중 지금 쓸 수 있는 단어)에서 출제하는 아케이드.
      학습 기록과는 분리되어 있고, 최고 점수·최고 콤보만 localStorage(rv_game_best)에 남긴다. */
 
   var GX_KEY = 'rv_game_best';
@@ -9013,7 +9023,7 @@
     return '<p class="doc-lead">RECALL VOCAB(이하 “서비스”)를 이용해 주셔서 감사합니다. 아래 내용은 서비스 이용 조건과 3개월 이용권의 환불 기준입니다.</p>' +
       '<h4>1. 서비스</h4>' +
       '<p>서비스명 <b>RECALL VOCAB</b> · 운영 <b>안이솔</b> · 문의 <b>parkpureun419@gmail.com</b><br>' +
-      '에빙하우스 망각곡선에 맞춰 1·3·7·14·30일 복습으로 영어 단어 7,611개를 외우는 웹앱입니다.</p>' +
+      '에빙하우스 망각곡선에 맞춰 1·3·7·14·30일 복습으로 영어 단어 8,751개를 외우는 웹앱입니다.</p>' +
       '<h4>2. 이용권(유료 서비스)</h4>' +
       '<p>· <b>PRO 3개월 이용권(90일) · 19,900원</b>. 코드를 등록한 날부터 90일이고, 화면에 남은 기간(D-00)이 표시됩니다.<br>' +
       '· 기간이 끝나면 무료 체험(내 레벨 60단어)으로 돌아가며, 학습 기록은 그대로 남습니다.<br>' +

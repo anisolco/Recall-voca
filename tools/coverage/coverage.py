@@ -18,7 +18,7 @@ import json, pathlib, re, collections, statistics
 
 HERE = pathlib.Path(__file__).resolve().parent
 DATA = HERE / 'data'
-LEVELS = ['basic', 'beginner', 'intermediate', 'advanced', 'expert', 'idiom', 'essential']
+LEVELS = ['basic', 'beginner', 'intermediate', 'advanced', 'expert', 'idiom', 'essential', 'hard']
 
 import spacy
 from nltk.corpus import stopwords

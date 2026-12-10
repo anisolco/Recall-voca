@@ -143,6 +143,21 @@
    "q3_rank": 2069,
    "share_top1000": 19.7,
    "share_top3000": 100.0
+  },
+  {
+   "level": "hard",
+   "entries": 1140,
+   "cum_lemmas": 7535,
+   "new_lemmas": 1136,
+   "lemmas_in_corpus": 1138,
+   "coverage": 93.8,
+   "coverage_pct_int": 94,
+   "added_pp": 1.7,
+   "median_rank": 4711.5,
+   "q1_rank": 3863,
+   "q3_rank": 5610,
+   "share_top1000": 0.1,
+   "share_top3000": 5.8
   }
  ]
 }
