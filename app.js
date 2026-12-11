@@ -1859,14 +1859,14 @@
       html += ok
         ? '<div class="fb ok"><span aria-hidden="true">✓</span><span>정답 · <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + '</span></div>'
         : '<div class="fb bad"><span aria-hidden="true">✕</span><span>' +
-          (ltState.unknown ? '모름으로 표시했어요 · ' : '') +
+          (ltState.unknown ? '건너뛰었어요 · ' : '') +
           '정답은 <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + '</span></div>';
       html += '<div class="auto-track ' + (ok ? 'ok' : 'bad') + '"><i style="animation-duration:' + LT_FEEDBACK_MS + 'ms"></i></div>' +
         '<p class="auto-hint">이어서 다음 문제로 넘어가요 · 화면을 탭하면 바로</p>';
     } else {
-      /* 모르는 단어는 찍지 않고 「모름」으로 넘긴다 — 0점 처리, 다음 문항으로. */
+      /* 모르는 단어는 찍지 않고 「모르겠어요」로 넘긴다 — 0점 처리, 다음 문항으로. */
       html += '<button class="lt-unknown" data-action="lt-unknown" aria-label="모르겠어요 — 0점으로 넘어가요">' +
-        '<span>모르겠어요</span><b>모름</b></button>';
+        '<span>모르겠어요</span></button>';
       html += '<p class="lt-q-note">점수는 마지막에 한 번에 알려드려요. 편하게 골라 주세요.</p>';
     }
     html += '</section>';
