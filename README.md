@@ -499,6 +499,9 @@ python3 -m http.server 8000
 레벨 테스트는 `python3 checks/recall-vocab/test_level_test.py` — 24문제 구성(4·4·4·6·6) · 24문항 전부 품사 없이 발음기호만 ·
 판정 구간(4·8·12·18·24) · 상위 레벨 보정 · 예전 20문항 기록 표시 · 「모름」 0점 처리(2026-12-11 기준 **121/121 통과**). 화면은 `python3 work/recall-vocab-web/build/shots_level_unknown.py`
 (390·320, `work/recall-vocab-web/shots/level-unknown/`).
+품사 제거·24문항 반영은 `python3 work/recall-vocab-web/build/shots_level_24.py [URL] [tag]` — 레벨별 문항 수(4·4·4·6·6),
+24문항 전부 발음기호만인지, 결과 `x / 24` 를 확인하고 `work/recall-vocab-web/shots/level-24/` 에 캡처합니다
+(URL 없이 실행하면 로컬 `releases/recall-vocab-web`, 라이브 검수는 `... shots_level_24.py https://anisolco.github.io/Recall-voca/ live`).
 선생님 말하기 기록은 `python3 work/recall-vocab-web/build/teacher_check.py` — 표·건수·통과율·단계 열, 반/단계 필터, 검색,
 CSV 머리글·행 수, 말하기 필수 토글, 가로 넘침·콘솔 에러 0 (2026-12-11 기준 **63/63 통과**, `shots/teacher/12~13`).
 학생 앱 말해 보기 화면은 `smoke.py` 의 `run_speak` — 정답 공개 화면 버튼 → (인식 미지원) 시트 → 직접 체크 → 기록 1건.
