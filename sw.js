@@ -1,9 +1,12 @@
 /* 리리 보카 (RIRI VOCAB) 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v40';
+const CACHE = 'recall-vocab-web-v41';
 const ASSETS = [
   './',
   'index.html',
+  'teacher.html',
+  'teacher.css',
+  'teacher.js',
   'styles.css',
   'app.js',
   'leaderboard.js',
@@ -43,16 +46,24 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  /* 화면 이동은 네트워크 우선, 끊기면 캐시된 앱을 보여 준다. */
+  /* 화면 이동은 네트워크 우선, 끊기면 캐시된 앱을 보여 준다.
+     teacher.html 처럼 index 가 아닌 화면은 그 화면의 캐시로 되돌린다
+     (예전에는 어떤 화면이든 index.html 칸에 덮어써 학생 앱 캐시를 망칠 수 있었다). */
   if (req.mode === 'navigate') {
+    const url = new URL(req.url);
+    const isHome = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+    const key = isHome ? 'index.html' : req;
+    const fallback = isHome
+      ? caches.match('index.html').then(hit => hit || caches.match('./'))
+      : caches.match(req);
     event.respondWith(
       fetch(req)
         .then(res => {
           const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put('index.html', copy)).catch(() => {});
+          caches.open(CACHE).then(cache => cache.put(key, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match('index.html').then(hit => hit || caches.match('./')))
+        .catch(() => fallback)
     );
     return;
   }

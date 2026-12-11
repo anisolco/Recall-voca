@@ -5892,6 +5892,8 @@
       if (chainToNewAfterReview()) return;
       session.phase = 'done';
       rpgSessionBonus();
+      /* 학원 연동을 켠 학생은 세션을 마칠 때마다 현황을 보낸다(실패해도 학습에는 영향 없음). */
+      academySend('session');
     }
     saveSession();
     renderLearn();
@@ -7882,6 +7884,8 @@
       if (chainToNewAfterReview()) return;
       session.phase = 'done';
       rpgSessionBonus();
+      /* 짝 맞추기 복습을 마친 경우에도 학원 현황을 갱신한다. */
+      academySend('session');
     }
     saveSession();
     renderLearn();
@@ -9047,6 +9051,7 @@
     return '<p class="doc-lead">리리 보카(RIRI VOCAB)는 학습에 필요한 최소한의 정보만 다룹니다. 학습 기록은 서버로 보내지 않고 이용자 기기의 브라우저에만 저장합니다.</p>' +
       '<h4>1. 수집하는 정보</h4>' +
       '<p>· <b>학습 기록</b>(외운 단어, 시험·복습 결과, 복습 일정, 설정, 내 단어): 서버가 아닌 이용자 기기의 브라우저 저장소(localStorage)에만 저장되며, 운영자는 이 기록을 볼 수 없습니다.<br>' +
+      '· <b>학원 연동(선택)</b>: 학생이 설정에서 학원 연결 URL·반·이름을 직접 넣은 경우에만, 앱을 열 때와 학습을 마칠 때 학원 코드·반·이름·오늘 학습 여부·남은 복습 수·누적 단어 수·연속 학습일·접속 시각이 그 학원의 구글 스프레드시트로 전송됩니다. 틀린 단어·정답 기록은 보내지 않고, 「연동 끊기」를 누르면 전송이 바로 중단됩니다.<br>' +
       '· <b>이용권 구매 정보</b>(구글 폼 신청 시): 이름 또는 닉네임, 이메일 또는 연락처, 입금자명 — 이용권 코드 발급과 만료·이용 안내를 위해서만 받습니다.<br>' +
       '· <b>유저 랭킹(아케이드 게임)</b>: 랭킹에 참여할 때만 닉네임·점수·콤보·익명 기기 ID·제출 시각이 서버(Firebase Firestore, Google)에 저장되고, 닉네임·점수·콤보는 다른 이용자에게 보입니다. 신고하기를 누르면 신고한 항목 ID·닉네임·사유·신고 시각이 저장됩니다. 학습 기록은 서버로 보내지 않습니다.</p>' +
       '<h4>2. 이용 목적</h4>' +
@@ -9178,6 +9183,175 @@
     return setDailyTarget(v);
   }
 
+  /* ═══════════════ 7-b. 🏫 학원·선생님 연동 (선택) ═══════════════
+     선생님이 보낸 연결 URL(구글 Apps Script 웹 앱)이 저장돼 있으면, 앱을 열 때와 학습을 마칠 때
+     이름·반·오늘 학습 여부·남은 복습 수만 조용히 보낸다. 넣지 않으면 아무것도 보내지 않고,
+     전송이 실패해도 학습 기록과 화면에는 영향이 없다. */
+  var ACADEMY_KEY = 'rv_academy';
+  var ACADEMY_LAST_KEY = 'rv_academy_last';
+  var academy = null;
+
+  function loadAcademy() {
+    var saved = STORE.get(ACADEMY_KEY, null);
+    academy = (saved && typeof saved === 'object') ? {
+      url: String(saved.url || ''),
+      code: String(saved.code || ''),
+      className: String(saved.className || ''),
+      studentName: String(saved.studentName || '')
+    } : null;
+  }
+  function academyLinked() {
+    return !!(academy && /^https?:\/\//i.test(academy.url) && academy.studentName);
+  }
+  function academyLast() { return STORE.get(ACADEMY_LAST_KEY, null); }
+
+  /* 선생님 화면의 「오늘 학습 완료」 — 오늘 배정된 새 단어를 채우고(또는 더 낼 단어가 없고)
+     오늘 도래한 복습까지 모두 끝낸 상태. */
+  function academyTodayDone() {
+    var d = daily(todayKey());
+    var studied = (d.newIds && d.newIds.length) || 0;
+    var reviewed = d.reviews || 0;
+    if (!studied && !reviewed) return false;
+    var goalDone = studied >= (settings.dailyTarget || 20) || newCandidates().length === 0;
+    return goalDone && dueWords().length === 0;
+  }
+
+  function academyPayload(source) {
+    var d = daily(todayKey());
+    return {
+      academy: academy.code || '',
+      className: academy.className || '',
+      studentName: academy.studentName || '',
+      todayDone: academyTodayDone(),
+      dueCount: dueWords().length,
+      totalMastered: learnedIds().length,
+      streak: calStreak(),
+      todayNew: (d.newIds && d.newIds.length) || 0,
+      todayReviews: d.reviews || 0,
+      source: source || 'session',
+      app: 'riri-vocab-web',
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function academySend(source, onDone) {
+    if (!academyLinked()) { if (onDone) onDone(false, 'not-linked'); return; }
+    var body = JSON.stringify(academyPayload(source));
+    var settled = false;
+    function finish(ok, reason) {
+      if (settled) return;
+      settled = true;
+      STORE.set(ACADEMY_LAST_KEY, { at: nowMs(), ok: !!ok, reason: reason || '', source: source || '' });
+      if (onDone) onDone(ok, reason);
+    }
+    try {
+      if (typeof fetch === 'function') {
+        fetch(academy.url, {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: body
+        }).then(function () { finish(true, 'sent'); }, function () { finish(false, 'network'); });
+        return;
+      }
+    } catch (e) { /* 아래 sendBeacon 으로 */ }
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(academy.url, new Blob([body], { type: 'text/plain;charset=utf-8' }));
+        finish(true, 'beacon');
+        return;
+      }
+    } catch (e2) { /* 무시 */ }
+    finish(false, 'unsupported');
+  }
+
+  function academySheetHTML() {
+    var a = academy || { url: '', code: '', className: '', studentName: '' };
+    var last = academyLast();
+    var html = '';
+    html += '<p class="sheet-sub">선생님이 보내 준 <b>연결 URL</b>과 <b>반·이름</b>을 넣으면, 앱을 열 때와 하루 학습을 마칠 때마다 선생님 화면에 학습 현황이 표시돼요. 넣지 않으면 아무것도 전송되지 않습니다.</p>';
+    html += '<p class="sheet-label">학원/시트 연결 URL</p>';
+    html += '<div class="time-custom"><input id="acad-url" class="time-input" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(a.url) + '"></div>';
+    html += '<p class="sheet-label">학원 코드 <span class="sheet-lv">선택</span></p>';
+    html += '<div class="time-custom"><input id="acad-code" class="time-input" type="text" autocomplete="off" placeholder="예: RIRI-BUSAN" value="' + esc(a.code) + '"></div>';
+    html += '<p class="sheet-label">반</p>';
+    html += '<div class="time-custom"><input id="acad-class" class="time-input" type="text" autocomplete="off" placeholder="예: 고1A" value="' + esc(a.className) + '"></div>';
+    html += '<p class="sheet-label">학생 이름</p>';
+    html += '<div class="time-custom"><input id="acad-name" class="time-input" type="text" autocomplete="off" placeholder="예: 김서윤" value="' + esc(a.studentName) + '"></div>';
+    html += '<div class="stack" style="margin-top:12px;">';
+    html += '<button class="btn primary" data-action="save-academy">저장</button>';
+    html += '<button class="btn ghost" data-action="test-academy">지금 한 번 보내 보기</button>';
+    if (academy) html += '<button class="btn ghost" data-action="unlink-academy">연동 끊기</button>';
+    html += '</div>';
+    if (last && last.at) {
+      var ld = new Date(last.at);
+      html += '<p class="sheet-note">마지막 전송: ' + esc(fmtTime12(('0' + ld.getHours()).slice(-2) + ':' + ('0' + ld.getMinutes()).slice(-2))) +
+        ' · ' + (last.ok ? '보냄' : '실패') + '</p>';
+    }
+    html += '<p class="sheet-note">보내는 정보는 <b>학원 코드·반·이름·오늘 학습 여부·남은 복습 수·누적 단어 수·연속 학습일·접속 시각</b>뿐이에요. 어떤 단어를 틀렸는지·내 단어·정답 기록은 보내지 않습니다. ' +
+      (academyLinked() ? '지금 연동되어 있어요(' + esc(a.className || '반 미지정') + ' · ' + esc(a.studentName) + ').' : '연동하지 않으면 학습 기록은 이 기기에만 남습니다.') + '</p>';
+    return html;
+  }
+
+  function openAcademySheet() {
+    sheetMode = 'academy';
+    document.getElementById('sheet-title').textContent = '🏫 학원·선생님 연동';
+    document.getElementById('sheet-body').innerHTML = academySheetHTML();
+    showSheet();
+  }
+
+  function academyField(id) {
+    var el = document.getElementById(id);
+    return el && el.value !== undefined ? String(el.value).trim() : '';
+  }
+
+  function saveAcademy() {
+    var url = academyField('acad-url');
+    var code = academyField('acad-code');
+    var cls = academyField('acad-class');
+    var name = academyField('acad-name');
+    if (url && !/^https?:\/\//i.test(url)) {
+      toast('연결 URL은 https:// 로 시작해요. 선생님께 받은 주소를 그대로 넣어 주세요.');
+      return;
+    }
+    if (!cls) { toast('반 이름을 넣어 주세요.'); return; }
+    if (!name) { toast('학생 이름을 넣어 주세요.'); return; }
+    academy = { url: url, code: code, className: cls, studentName: name };
+    STORE.set(ACADEMY_KEY, academy);
+    renderTab(activeTab);
+    if (academyLinked()) {
+      toast('학원 연동을 저장했어요. 선생님 화면에 표시됩니다.');
+      academySend('link');
+    } else {
+      toast('학원 코드·반·이름을 저장했어요. 선생님께 받은 연결 URL도 넣으면 전송돼요.');
+    }
+    openAcademySheet();
+  }
+
+  function testAcademy() {
+    var url = academyField('acad-url');
+    var cls = academyField('acad-class');
+    var name = academyField('acad-name');
+    if (!url || !cls || !name) { toast('URL·반·이름을 모두 넣고 저장한 뒤 눌러 주세요.'); return; }
+    if (!/^https?:\/\//i.test(url)) { toast('연결 URL을 확인해 주세요.'); return; }
+    academy = { url: url, code: academyField('acad-code'), className: cls, studentName: name };
+    STORE.set(ACADEMY_KEY, academy);
+    toast('선생님 화면으로 보내는 중…');
+    academySend('test', function (ok) {
+      toast(ok ? '보냈어요. 선생님 화면을 새로고침해 보세요.' : '보내지 못했어요. 연결 URL을 확인해 주세요.');
+      openAcademySheet();
+    });
+  }
+
+  function unlinkAcademy() {
+    STORE.remove(ACADEMY_KEY);
+    academy = null;
+    toast('학원 연동을 끊었어요. 학습 기록은 이 기기에 그대로 남아 있어요.');
+    renderTab(activeTab);
+    openAcademySheet();
+  }
+
   function openSettings() {
     sheetMode = 'settings';
     document.getElementById('sheet-title').textContent = '설정';
@@ -9202,6 +9376,9 @@
     html += '<p class="sheet-label">복습 알림 시간</p>';
     html += '<button class="setting-row time-row" data-action="open-time" data-return="settings">' +
       '<span>' + SVG_BELL + ' 매일 <b>' + fmtTime12(reviewTime()) + '</b> 알림</span><b>변경</b></button>';
+    html += '<p class="sheet-label">학원 · 선생님</p>';
+    html += '<button class="setting-row" data-action="open-academy">' +
+      '<span>🏫 학원·선생님 연동</span><b>' + (academyLinked() ? '연동됨' : '설정') + '</b></button>';
     html += '<p class="sheet-label">발음</p>';
     html += '<button class="setting-row" data-action="toggle-auto" aria-pressed="' + (settings.autoSpeak ? 'true' : 'false') + '">' +
       '<span>' + SVG_SOUND + ' 발음 자동재생</span><span class="switch' + (settings.autoSpeak ? ' on' : '') + '"><i></i></span></button>';
@@ -9640,6 +9817,10 @@
       return;
     }
     if (name === 'open-settings') { openSettings(); return; }
+    if (name === 'open-academy') { openAcademySheet(); return; }
+    if (name === 'save-academy') { saveAcademy(); return; }
+    if (name === 'test-academy') { testAcademy(); return; }
+    if (name === 'unlink-academy') { unlinkAcademy(); return; }
     if (name === 'open-target') { openTargetSheet(); return; }
     if (name === 'save-custom-target') { saveCustomTarget(); return; }
     if (name === 'extra-start') { startExtraSession(Number(el.getAttribute('data-extra'))); return; }
@@ -9741,6 +9922,7 @@
 
   function boot() {
     loadSettings();
+    loadAcademy();
     loadLicense();
     loadCustomWords();
     rebuildWords();
@@ -9760,6 +9942,8 @@
     watchLicenseExpiry();
     /* Play 결제 감지 — 일반 브라우저에서는 아무 것도 바뀌지 않는다. */
     detectPlayBilling();
+    /* 학원 연동 학생은 접속 시각만 한 번 알려 선생님 화면의 「최근 접속」이 맞게 보이게 한다. */
+    if (academyLinked()) setTimeout(function () { academySend('open'); }, 1200);
     /* 무료도 처음 켜면 인트로 → 레벨 테스트로 이어 자기 레벨을 진단한다. 인트로를 이미 본
        사용자는 바로 레벨 테스트(미진단) 또는 홈의 「레벨 다시 진단하기」 카드로 이어진다. */
     if (settings.introSeen !== true && settings.levelTested !== true) openGuide('boot');

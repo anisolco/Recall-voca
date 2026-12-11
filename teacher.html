@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E9EEF6">
+<title>리리 보카 선생님 대시보드 — 학원 학습 현황 · 시험지</title>
+<meta name="description" content="학원 선생님이 반별로 학생의 오늘 학습·남은 복습·누적 단어를 한눈에 보고, 독려 문구와 주간 시험지를 바로 만드는 리리 보카 선생님 대시보드.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icons/favicon.ico?v=4" sizes="any">
+<link rel="icon" type="image/png" href="icons/favicon-32.png?v=4" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=4">
+<link rel="stylesheet" href="teacher.css">
+</head>
+<body>
+
+<header class="tbar">
+  <div class="tbar-inner">
+    <a class="brand" href="./" aria-label="리리 보카 앱으로">
+      <img class="brand-icon" src="riri-icon.png" alt="" width="22" height="22">
+      <span>RIRI <b>·</b> VOCAB</span>
+    </a>
+    <span class="role-chip">선생님 대시보드</span>
+    <span class="mode-chip" id="mode-chip">샘플 데이터</span>
+    <div class="tbar-actions">
+      <button class="btn ghost" data-act="open-connect">🔗 실제 학원 연동</button>
+      <button class="btn primary" data-act="scroll-exam">📄 시험지 만들기</button>
+    </div>
+  </div>
+</header>
+
+<div id="app">
+  <main class="wrap">
+
+    <!-- ── 학원 헤더 ───────────────────────────── -->
+    <section class="acad-head">
+      <div class="acad-title">
+        <p class="acad-kicker">TEACHER · <span id="today-label">2026.12.11 (금)</span></p>
+        <h1 id="acad-name">리리 보카 학원</h1>
+        <p class="acad-sub" id="acad-sub">반별 학습 현황을 한눈에 확인하고, 끝나지 않은 학생만 모아 독려하세요.</p>
+      </div>
+      <div class="acad-side">
+        <div class="sync-line">
+          <span class="dot" id="sync-dot"></span>
+          <span id="sync-text">샘플 데이터</span>
+        </div>
+        <div class="acad-btns">
+          <button class="btn small ghost" data-act="refresh">↻ 새로고침</button>
+          <button class="btn small ghost" data-act="open-connect">연동 설정</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 시연용 샘플 안내 ────────────────────── -->
+    <section class="sample-strip" id="sample-strip">
+      <b>지금은 샘플 학생 12명</b>으로 보이는 시연 화면이에요. 지인 원장님께 이 화면 그대로 보여 주시고,
+      실제 학원은 <button class="link" data-act="open-connect">실제 학원 연동 설정</button>에서 구글 시트(비용 0원)를 붙이면 됩니다.
+    </section>
+
+    <!-- ── KPI ─────────────────────────────────── -->
+    <section class="kpis" id="kpis" aria-label="요약 지표"></section>
+
+    <!-- ── 학생 현황 ───────────────────────────── -->
+    <section class="panel" id="students">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>학생 현황</h2>
+          <span class="count-chip" id="stu-count">12명</span>
+        </div>
+        <div class="panel-tools">
+          <label class="search">
+            <span aria-hidden="true">🔍</span>
+            <input id="search" type="search" placeholder="학생 이름 검색" aria-label="학생 이름 검색" autocomplete="off">
+          </label>
+          <select id="sort" class="select" aria-label="정렬">
+            <option value="need">미완료 우선</option>
+            <option value="due">남은 복습 많은 순</option>
+            <option value="name">이름 순</option>
+            <option value="recent">최근 접속 순</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="chips" id="class-chips" role="group" aria-label="반 선택"></div>
+        <div class="filter-right">
+          <button class="switch-row" id="only-todo" data-act="toggle-todo" aria-pressed="false">
+            <span id="only-todo-label">미완료 학생만</span><span class="switch"><i></i></span>
+          </button>
+          <button class="btn small ghost" data-act="copy-all">미완료 전체 문구 복사</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="stu-table" id="stu-table">
+          <thead>
+            <tr>
+              <th scope="col">학생</th>
+              <th scope="col">반</th>
+              <th scope="col">오늘 학습</th>
+              <th scope="col">남은 복습</th>
+              <th scope="col">누적 암기</th>
+              <th scope="col">연속</th>
+              <th scope="col">최근 접속</th>
+              <th scope="col"><span class="sr-only">독려</span></th>
+            </tr>
+          </thead>
+          <tbody id="stu-body"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="stu-empty" hidden></p>
+      <p class="table-note">
+        <b>오늘 학습</b>은 오늘 배정된 새 단어를 채우고 복습까지 마친 상태, <b>남은 복습</b>은 오늘 도래한 복습 단어 수예요.
+        학생이 학교에 오기 전에 이 화면만 보면 누구를 불러야 할지 바로 알 수 있어요.
+      </p>
+    </section>
+
+    <!-- ── 단어장 · 시험지 ─────────────────────── -->
+    <section class="panel" id="exam">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>학원 단어장 · 주간 시험지</h2>
+          <span class="count-chip soft">인쇄 · PDF</span>
+        </div>
+        <p class="panel-sub">우리 학원 단어를 붙여넣어 세트로 만들거나, 리리 보카 레벨에서 골라 주간 시험지를 바로 뽑으세요.</p>
+      </div>
+
+      <div class="exam-grid">
+        <!-- ① 단어 세트 -->
+        <div class="card" id="set-card">
+          <h3><span class="num">1</span> 학원 단어장 만들기</h3>
+          <p class="card-sub">한 줄에 <b>단어 뜻</b> 순서로 붙여넣으면 자동으로 나눠요. (탭·쉼표·콜론도 인식)</p>
+          <textarea id="custom-text" class="textarea" spellcheck="false"
+            placeholder="apple 사과&#10;take off 이륙하다&#10;environment 환경&#10;1. maintain 유지하다&#10;significant	중요한"></textarea>
+          <div class="parse-line">
+            <span id="parse-info">0개 단어 인식</span>
+            <button class="btn small ghost" data-act="preview-parse">인식 결과 보기</button>
+          </div>
+          <div class="parse-preview" id="parse-preview" hidden></div>
+          <div class="save-row">
+            <input id="set-name" class="input" type="text" placeholder="세트 이름 (예: 고1A 12월 2주차)" maxlength="40">
+            <button class="btn small" data-act="save-set">세트 저장</button>
+          </div>
+          <div class="saved-sets" id="saved-sets"></div>
+        </div>
+
+        <!-- ② 시험지 옵션 -->
+        <div class="card" id="exam-card">
+          <h3><span class="num">2</span> 시험지 옵션</h3>
+          <p class="card-sub">만들면 바로 인쇄하거나 PDF로 저장할 수 있어요.</p>
+
+          <p class="field-label">단어 가져오기</p>
+          <div class="seg" id="src-seg" role="group" aria-label="단어 가져오기">
+            <button class="seg-btn active" data-src="level">레벨 단어장</button>
+            <button class="seg-btn" data-src="custom">붙여넣은 단어</button>
+            <button class="seg-btn" data-src="saved">저장한 세트</button>
+          </div>
+
+          <div class="src-body" id="src-level">
+            <select id="level-select" class="select wide" aria-label="레벨">
+              <option value="basic">기초 · 초1~초4</option>
+              <option value="beginner">초급 · 초5~중1</option>
+              <option value="intermediate" selected>중급 · 중2~고1</option>
+              <option value="advanced">고급 · 고2~고3</option>
+              <option value="expert">심화 · 고3 심화</option>
+              <option value="idiom">숙어 · 수능 구동사</option>
+              <option value="essential">필수 · 수능 빈출</option>
+              <option value="hard">고난도 · 수능 고난도</option>
+            </select>
+            <p class="hint" id="level-hint">레벨 단어장에서 무작위로 골라 시험지를 만들어요.</p>
+          </div>
+          <div class="src-body" id="src-custom" hidden>
+            <p class="hint">왼쪽 <b>학원 단어장</b>에 붙여넣은 단어로 만들어요.</p>
+          </div>
+          <div class="src-body" id="src-saved" hidden>
+            <select id="saved-select" class="select wide" aria-label="저장한 단어 세트">
+              <option value="">저장한 세트가 없어요</option>
+            </select>
+          </div>
+
+          <div class="opt-row">
+            <label class="field-label" for="exam-count">문항 수</label>
+            <select id="exam-count" class="select">
+              <option>20</option>
+              <option selected>30</option>
+              <option>40</option>
+              <option>50</option>
+            </select>
+          </div>
+
+          <p class="field-label">문제 유형</p>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="dir-w2m" checked><span>단어 → 뜻</span></label>
+            <label class="check"><input type="checkbox" id="dir-m2w"><span>뜻 → 단어</span></label>
+            <label class="check"><input type="checkbox" id="inc-key" checked><span>정답지 포함</span></label>
+          </div>
+
+          <div class="title-row">
+            <input id="exam-title" class="input" type="text" value="주간 영단어 시험" maxlength="40" aria-label="시험 제목">
+            <input id="exam-class" class="input" type="text" placeholder="반 (예: 고1A)" maxlength="20" aria-label="반 이름">
+          </div>
+
+          <button class="btn primary big" data-act="make-exam">시험지 미리보기 · 인쇄</button>
+          <p class="hint center" id="exam-hint">A4 2단으로 깔끔하게 인쇄돼요.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>리리 보카 (RIRI VOCAB) · 선생님 대시보드 <span class="sep">|</span> 학습 기록은 학생 기기에 남고, 학원 연동을 켠 학생만 학원 시트로 현황이 전송됩니다.</p>
+      <p class="foot-links"><a href="./">학생 앱 열기</a><span class="sep">·</span><a href="#" data-act="open-connect">연동 안내</a></p>
+    </footer>
+  </main>
+</div>
+
+<!-- ── 학원 연동 설정 모달 ─────────────────────── -->
+<div class="modal" id="connect-modal" hidden>
+  <div class="modal-backdrop" data-act="close-connect"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+    <div class="modal-head">
+      <h2 id="connect-title">실제 학원 연동</h2>
+      <button class="x" data-act="close-connect" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-lead">학생이 학습을 마칠 때마다 <b>구글 시트</b>로 현황이 모이고, 이 화면이 그 시트를 읽어 옵니다.
+        구글 계정만 있으면 <b>비용은 0원</b>이에요. 아래 순서대로 한 번만 설정하면 됩니다.</p>
+
+      <div class="steps">
+        <div class="step"><span class="step-n">1</span><div><b>구글 스프레드시트 새로 만들기</b><p>시트는 자동으로 만들어지니 빈 파일 하나면 충분해요.</p></div></div>
+        <div class="step"><span class="step-n">2</span><div><b>확장 프로그램 → Apps Script</b><p>붙여넣을 코드는 아래 <b>설치 코드</b>에서 복사하세요.</p></div></div>
+        <div class="step"><span class="step-n">3</span><div><b>배포 → 새 배포 → 웹 앱</b><p>실행: <b>나</b> / 액세스: <b>모든 사용자</b>로 배포하고 나온 URL(<code>…/exec</code>)을 복사해요.</p></div></div>
+        <div class="step"><span class="step-n">4</span><div><b>아래 연동 URL에 붙여넣고 <b>연결 테스트</b></b><p>학생에게는 <b>학생 안내 문구 복사</b>로 같은 URL과 반·이름 입력 방법을 보내면 끝!</p></div></div>
+      </div>
+
+      <div class="form-grid">
+        <label class="form-field full">
+          <span>연동 URL (Apps Script 웹 앱)</span>
+          <input id="cfg-url" class="input" type="url" inputmode="url" autocomplete="off"
+            placeholder="https://script.google.com/macros/s/AKfy…/exec">
+        </label>
+        <label class="form-field">
+          <span>학원 코드 <em>선택</em></span>
+          <input id="cfg-code" class="input" type="text" placeholder="예: RIRI-BUSAN" maxlength="30" autocomplete="off">
+        </label>
+        <label class="form-field">
+          <span>학원 이름 <em>선택</em></span>
+          <input id="cfg-name" class="input" type="text" placeholder="예: 리리 영어학원" maxlength="40" autocomplete="off">
+        </label>
+      </div>
+      <p class="hint">학원 코드를 넣으면 같은 시트를 여러 학원이 나눠 쓸 수 있어요. 학생 앱에도 같은 코드가 들어갑니다.</p>
+
+      <label class="switch-row inline" id="cfg-auto">
+        <span>1분마다 자동 새로고침</span><span class="switch"><i></i></span>
+        <input type="checkbox" id="cfg-auto-input" checked hidden>
+      </label>
+
+      <div class="conn-status" id="conn-status">아직 연동하지 않았어요.</div>
+
+      <div class="modal-actions">
+        <button class="btn primary" data-act="test-conn">연결 테스트</button>
+        <button class="btn" data-act="save-cfg">저장하고 불러오기</button>
+        <button class="btn ghost" data-act="copy-student-guide">학생 안내 문구 복사</button>
+        <button class="btn ghost" data-act="use-sample">샘플 데이터로 보기</button>
+      </div>
+
+      <details class="code-box" id="code-box">
+        <summary>설치 코드 (Apps Script) 보기 · 복사</summary>
+        <div class="code-head"><span>Code.gs</span><button class="btn small ghost" data-act="copy-script">코드 복사</button></div>
+        <pre id="gscript-code"></pre>
+      </details>
+    </div>
+  </div>
+</div>
+
+<!-- ── 시험지 미리보기 / 인쇄 ──────────────────── -->
+<div class="modal print-modal" id="print-modal" hidden>
+  <div class="print-toolbar">
+    <span class="pt-title">시험지 미리보기</span>
+    <span class="pt-sub" id="pt-sub"></span>
+    <div class="pt-actions">
+      <button class="btn primary" data-act="do-print">🖨 인쇄 / PDF 저장</button>
+      <button class="btn ghost" data-act="close-print">닫기</button>
+    </div>
+  </div>
+  <div class="paper-scroll">
+    <div id="wsheet"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="teacher.js"></script>
+</body>
+</html>
