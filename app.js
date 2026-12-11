@@ -3151,10 +3151,11 @@
     if (!settings.autoSpeak && !force) return false;
     if (!speechSupported()) {
       if (force) toast('이 기기에서는 음성 재생을 지원하지 않아요');
+      speakRevealCta();            /* 음성 엔진이 없어도 「말해 보기」는 내민다 */
       return false;
     }
     var steps = learnSeqSteps(w);
-    if (!steps.length) return false;
+    if (!steps.length) { speakRevealCta(); return false; }
     stopSpeech();                     /* 앞 카드의 낭독·밑줄·타이머를 정리하고 token 을 올린다 */
     playSeq.steps = steps;
     playSeq.idx = 0;
@@ -3208,6 +3209,7 @@
       /* 정책 차단·음성 엔진 오류는 조용히 접는다. 따라하기 줄을 탭하면 그때 다시 읽는다. */
       sylStop();
       stopPlaySeq();
+      speakRevealCta();
     };
     try {
       if (window.speechSynthesis.paused && window.speechSynthesis.resume) window.speechSynthesis.resume();
@@ -10513,6 +10515,7 @@
   function speakNow() { return (speakClock === null) ? (new Date()).getTime() : speakClock; }
   var speakRec = null;       /* SpeechRecognition 인스턴스 */
   var speakSentIds = {};     /* 이번 세션에서 말해 보기를 마친 단어 */
+  var speakCtaSeen = {};     /* 자동재생이 끝나 「말해 보기」를 한 번 내민 단어 */
 
   function speakStageKo(stage) { return SPEAK_STAGE_KO[stage] || '학습'; }
 
@@ -10611,6 +10614,7 @@
     if (!w) return '';
     var id = w.id || w.word;
     var done = !!speakSentIds[id];
+    if (speakCtaSeen[id]) ready = true;   /* 한 번 내민 카드는 다시 그려도 그대로 보인다 */
     return '<button class="speak-cta' + (ready ? ' on' : '') + (done ? ' done' : '') + '" id="speak-cta" ' +
       'data-action="open-speak" data-stage="' + esc(stage) + '" data-word="' + esc(id) + '">' +
       '<span class="sp-mic" aria-hidden="true">' + SVG_MIC + '</span>' +
@@ -10622,7 +10626,12 @@
 
   function speakRevealCta() {
     var el = document.getElementById('speak-cta');
-    if (el && el.classList && el.classList.add) el.classList.add('on');
+    if (!el) return;
+    try {
+      var id = el.getAttribute ? el.getAttribute('data-word') : '';
+      if (id) speakCtaSeen[id] = 1;
+    } catch (e) {}
+    if (el.classList && el.classList.add) el.classList.add('on');
   }
 
   function speakSheetHTML() {
