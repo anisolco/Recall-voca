@@ -1767,6 +1767,8 @@
     word-break:break-all; white-space:pre-wrap; box-shadow:inset 0 1px 0 #fff;
   }
   .bk-code:focus{outline:2px solid #BBD3F2; border-color:#93B4DE;}
+  /* 피클 미니앱 화면에는 navigator.clipboard 가 없다 — 길게 눌러 직접 복사할 수 있게 열어 둔다. */
+  .bk-code{user-select:text; -webkit-user-select:text; -webkit-touch-callout:default;}
   .bk-code-in{color:var(--ink);}
   .bk-codelen{font-size:10.5px; font-weight:700; color:var(--muted); margin:5px 2px 0; text-align:right;}
   .bk-acts{display:flex; flex-direction:column; gap:8px; margin-top:9px;}
