@@ -9273,7 +9273,7 @@
     html += '<p class="sheet-sub">선생님이 보내 준 <b>연결 URL</b>과 <b>반·이름</b>을 넣으면, 앱을 열 때와 하루 학습을 마칠 때마다 선생님 화면에 학습 현황이 표시돼요. 넣지 않으면 아무것도 전송되지 않습니다.</p>';
     html += '<p class="sheet-label">학원/시트 연결 URL</p>';
     html += '<div class="time-custom"><input id="acad-url" class="time-input" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(a.url) + '"></div>';
-    html += '<p class="sheet-label">학원 코드 <span class="sheet-lv">선택</span></p>';
+    html += '<p class="sheet-label">학원 코드 <span class="sheet-lv" style="margin-left:4px;">선택</span></p>';
     html += '<div class="time-custom"><input id="acad-code" class="time-input" type="text" autocomplete="off" placeholder="예: RIRI-BUSAN" value="' + esc(a.code) + '"></div>';
     html += '<p class="sheet-label">반</p>';
     html += '<div class="time-custom"><input id="acad-class" class="time-input" type="text" autocomplete="off" placeholder="예: 고1A" value="' + esc(a.className) + '"></div>';
@@ -9286,10 +9286,10 @@
     html += '</div>';
     if (last && last.at) {
       var ld = new Date(last.at);
-      html += '<p class="sheet-note">마지막 전송: ' + esc(fmtTime12(('0' + ld.getHours()).slice(-2) + ':' + ('0' + ld.getMinutes()).slice(-2))) +
+      html += '<p class="sheet-note" style="margin-top:14px;">마지막 전송: ' + esc(fmtTime12(('0' + ld.getHours()).slice(-2) + ':' + ('0' + ld.getMinutes()).slice(-2))) +
         ' · ' + (last.ok ? '보냄' : '실패') + '</p>';
     }
-    html += '<p class="sheet-note">보내는 정보는 <b>학원 코드·반·이름·오늘 학습 여부·남은 복습 수·누적 단어 수·연속 학습일·접속 시각</b>뿐이에요. 어떤 단어를 틀렸는지·내 단어·정답 기록은 보내지 않습니다. ' +
+    html += '<p class="sheet-note" style="margin-top:16px;">보내는 정보는 <b>학원 코드·반·이름·오늘 학습 여부·남은 복습 수·누적 단어 수·연속 학습일·접속 시각</b>뿐이에요. 어떤 단어를 틀렸는지·내 단어·정답 기록은 보내지 않습니다. ' +
       (academyLinked() ? '지금 연동되어 있어요(' + esc(a.className || '반 미지정') + ' · ' + esc(a.studentName) + ').' : '연동하지 않으면 학습 기록은 이 기기에만 남습니다.') + '</p>';
     return html;
   }
