@@ -1,14 +1,14 @@
 /* 리리 보카 (RIRI VOCAB) 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v45';
+const CACHE = 'recall-vocab-web-v46';
 const ASSETS = [
   './',
   'index.html',
   'teacher.html',
   'teacher.css',
   'teacher.js',
-  'styles.css',
-  'app.js',
+  'styles.css?v=46',
+  'app.js?v=46',
   'leaderboard.js',
   'words_extra.js',
   'words_idioms.js',

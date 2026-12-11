@@ -9089,6 +9089,11 @@
   function showSheet() {
     var sheet = document.getElementById('sheet');
     sheet.hidden = false;
+    /* 앞서 보던 시트를 아래로 스크롤한 채 새 시트를 열면 제목이 가려진다 — 맨 위부터 보여 준다. */
+    try {
+      var panel = sheet.querySelector ? sheet.querySelector('.sheet-panel') : null;
+      if (panel) panel.scrollTop = 0;
+    } catch (e) {}
     document.body.style.overflow = 'hidden';
   }
   function closeSheet() {
@@ -9391,13 +9396,10 @@
       '<span>' + SVG_SOUND + ' 효과음 (정답 · 콤보 · 타임어택)</span><span class="switch' + (settings.sfx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<p class="sheet-label">학습 기록</p>';
     if (isPro()) {
-      html += '<button class="setting-row" data-action="export-backup"><span>학습 기록 백업 (내보내기)</span><b>JSON</b></button>';
-      html += '<label class="setting-row bk-row"><span>백업 파일 불러오기</span><b>선택</b>' +
-        '<input id="backup-file" class="bk-input" type="file" accept=".json"></label>';
-      html += '<p class="sheet-note">백업은 학습 기록·복습 일정·설정·내 단어를 모두 담아요. 불러오면 지금 기록이 백업 시점으로 돌아가요.</p>';
+      html += bkRowHTML();
     } else {
-      html += '<button class="setting-row locked-row" data-action="open-pro" data-feature="backup"><span>' + SVG_LOCK + ' 학습 기록 백업 · 복원</span><b>PRO</b></button>';
-      html += '<p class="sheet-note">백업·복원은 3개월 이용권(PRO)에 들어 있어요. 무료 체험 기록은 이 기기에 그대로 저장됩니다.</p>';
+      html += '<button class="setting-row locked-row" data-action="open-pro" data-feature="backup"><span>' + SVG_LOCK + ' 진도 백업 · 복원</span><b>PRO</b></button>';
+      html += '<p class="sheet-note">진도 백업·복원은 3개월 이용권(PRO)에 들어 있어요. 무료 체험 기록은 이 기기에 그대로 저장됩니다.</p>';
     }
     html += '<p class="sheet-label">약관 · 정책</p>';
     html += '<button class="setting-row" data-action="open-terms"><span>이용약관 · 환불정책</span><b>보기 ›</b></button>';
@@ -9520,6 +9522,7 @@
       if (!k || typeof k !== 'string') return;
       if (k.indexOf('rv_') !== 0) return;
       if (k === LICENSE_KEY) return;          /* 이용권은 백업에 담지 않는다 */
+      if (k === BK_UNDO_KEY) return;          /* 되돌리기용 임시 저장은 백업에 담지 않는다 */
       if (seen[k]) return;
       seen[k] = 1;
       out.push(k);
@@ -9593,7 +9596,7 @@
     var file = files[0];
     if (typeof FileReader === 'undefined') { toast('이 기기에서는 파일을 읽을 수 없어요.'); return; }
     var fr = new FileReader();
-    fr.onload = function () { importBackupText(String(fr.result || '')); };
+    fr.onload = function () { bkPreviewFileText(String(fr.result || '')); };
     fr.onerror = function () { toast('백업 파일을 읽지 못했어요.'); };
     try { fr.readAsText(file); } catch (e) { toast('백업 파일을 읽지 못했어요.'); }
   }
@@ -9672,6 +9675,775 @@
     renderList();
     renderStats();
     setTab('home');
+  }
+
+  /* ═══════════════ 10-c. 진도 백업 코드 · 복원 ═══════════════
+
+     기기를 바꾸거나 브라우저 데이터를 지워도 학습 진도가 이어지도록,
+     진도 전체를 한 줄 코드(RV1-…)나 JSON 파일로 옮긴다.
+     - 담는 것: 학습 진도(rv_p_*) · 하루 기록(rv_d_*) · 설정(이용권 상태 제외) · 내 단어
+     - 담지 않는 것: 이용권(rv_license) — 코드를 나눠 써도 PRO가 따라가지 않는다.
+     - 코드 = UTF-8 JSON → LZ77(바이트) → base64url. 줄바꿈 없음, 붙여넣기 쉬움. */
+
+  var BK_PREFIX = 'RV1-';
+  var BK_META_KEY = 'rv_backup_meta';     /* 마지막으로 백업한 시각·규모 */
+  var BK_UNDO_KEY = 'rv_prev_backup';     /* 복원 직전 상태(되돌리기 1회) */
+  var BK_STALE_DAYS = 7;                  /* 이만큼 지나면 설정에 조용한 배지 */
+  var BK_MAX_CODE = 120000;               /* 붙여넣기 폭주·압축 폭탄 방지(진도가 많으면 파일 권장) */
+  var BK_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  var SVG_BK = '<svg class="ico-px" viewBox="0 0 12 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="1" y="1" width="10" height="10"/><rect x="3" y="2" width="5" height="3" fill="#F7FBFF"/>' +
+    '<rect x="3" y="7" width="6" height="3" fill="#F7FBFF"/><rect x="6" y="2" width="1" height="2" fill="#E2E9F4"/></svg>';
+
+  var bkLastCode = '';    /* 화면에 띄운 코드(복사·길이 표시) */
+  var bkInputText = '';   /* 붙여넣기 상자에 남의 코드를 넣었을 때 유지 */
+  var bkPreview = null;   /* {ok, kind:'code'|'json', obj|backup, sum, at} 또는 {ok:false, error} */
+  var bkRestored = false; /* 방금 복원했는지(되돌리기 안내) */
+
+  function bkHas(obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); }
+  function bkNum(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
+  function bkStr(v) { return (typeof v === 'string') ? v : ''; }
+  function bkIsObj(v) { return !!v && typeof v === 'object' && Object.prototype.toString.call(v) !== '[object Array]'; }
+
+  /* ── 바이트 · base64url ───────────────────────────── */
+
+  function bkUtf8Enc(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0xd800 || c >= 0xe000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else {
+        var c2 = (i + 1 < s.length) ? s.charCodeAt(i + 1) : 0;
+        if ((c2 & 0xfc00) !== 0xdc00) { out.push(0xef, 0xbf, 0xbd); continue; }
+        i += 1;
+        c = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
+        out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      }
+    }
+    return out;
+  }
+
+  function bkUtf8Dec(bytes) {
+    var out = '', i = 0;
+    while (i < bytes.length) {
+      var b = bytes[i++];
+      if (b < 0x80) out += String.fromCharCode(b);
+      else if (b >= 0xc0 && b < 0xe0 && i < bytes.length) {
+        out += String.fromCharCode(((b & 31) << 6) | (bytes[i++] & 63));
+      } else if (b >= 0xe0 && b < 0xf0 && i + 1 < bytes.length) {
+        out += String.fromCharCode(((b & 15) << 12) | ((bytes[i] & 63) << 6) | (bytes[i + 1] & 63));
+        i += 2;
+      } else if (b >= 0xf0 && i + 2 < bytes.length) {
+        var cp = ((b & 7) << 18) | ((bytes[i] & 63) << 12) | ((bytes[i + 1] & 63) << 6) | (bytes[i + 2] & 63);
+        i += 3;
+        cp -= 0x10000;
+        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+      } else if (b >= 0x80 && b < 0xc0) {
+        /* 앞 바이트가 빠진 조각 · 이어지는 바이트만 남은 경우 */
+        out += '\ufffd';
+      } else {
+        out += '\ufffd';
+      }
+    }
+    return out;
+  }
+
+  function bkB64Enc(bytes) {
+    var out = '', i = 0, n = bytes.length;
+    for (; i + 2 < n; i += 3) {
+      var t = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+      out += BK_B64.charAt((t >> 18) & 63) + BK_B64.charAt((t >> 12) & 63) + BK_B64.charAt((t >> 6) & 63) + BK_B64.charAt(t & 63);
+    }
+    var rest = n - i;
+    if (rest === 1) {
+      var t1 = bytes[i] << 16;
+      out += BK_B64.charAt((t1 >> 18) & 63) + BK_B64.charAt((t1 >> 12) & 63);
+    } else if (rest === 2) {
+      var t2 = (bytes[i] << 16) | (bytes[i + 1] << 8);
+      out += BK_B64.charAt((t2 >> 18) & 63) + BK_B64.charAt((t2 >> 12) & 63) + BK_B64.charAt((t2 >> 6) & 63);
+    }
+    return out;
+  }
+
+  function bkB64Dec(str) {
+    var out = [], buf = 0, bits = 0;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      var v = BK_B64.indexOf(ch);
+      if (v < 0 && ch === '+') v = 62;
+      else if (v < 0 && ch === '/') v = 63;
+      if (v < 0) throw new Error('bad-char');
+      buf = ((buf << 6) | v) & 0xffffff;
+      bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
+    }
+    return out;
+  }
+
+  /* ── LZ77 (바이트) ─────────────────────────────────
+     토큰: 0 + 8bit(글자) / 1 + 9bit(거리-1) + 8bit(길이-4)
+     find·반복되는 키·날짜가 많아 JSON 이 보통 3~5배 줄어든다. */
+
+  var BK_MINLEN = 3;   /* 최소 일치 길이 — 압축·해제가 같은 값을 쓴다 */
+
+  function bkLzPack(bytes) {
+    var n = bytes.length;
+    var out = [], cur = 0, bits = 0;
+    function put(val, count) {
+      for (var i = count - 1; i >= 0; i--) {
+        cur = (cur << 1) | ((val >> i) & 1);
+        bits += 1;
+        if (bits === 8) { out.push(cur & 255); cur = 0; bits = 0; }
+      }
+    }
+    var WINDOW = 1024, MINLEN = BK_MINLEN, MAXLEN = 255, CHAIN = 12;
+    var head = {}, prev = [];
+    function hashAt(i) { return (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]; }
+    function remember(i) {
+      if (i + 2 >= n) return;
+      var h = hashAt(i);
+      var list = head[h];
+      if (!list) { list = head[h] = []; }
+      list.push(i);
+      if (list.length > CHAIN) list.shift();
+    }
+    var i = 0;
+    while (i < n) {
+      var bestLen = 0, bestDist = 0;
+      if (i + MINLEN <= n) {
+        var cands = head[hashAt(i)];
+        if (cands) {
+          for (var ci = cands.length - 1; ci >= 0; ci--) {
+            var j = cands[ci];
+            var dist = i - j;
+            if (dist <= 0 || dist > WINDOW) continue;
+            var len = 0;
+            while (len < MAXLEN && i + len < n && bytes[j + len] === bytes[i + len]) len += 1;
+            if (len > bestLen) { bestLen = len; bestDist = dist; if (len === MAXLEN) break; }
+          }
+        }
+      }
+      if (bestLen >= MINLEN) {
+        put(1, 1);
+        put(bestDist - 1, 10);
+        put(bestLen - MINLEN, 8);
+        for (var k = 0; k < bestLen; k++) remember(i + k);
+        i += bestLen;
+      } else {
+        put(0, 1);
+        put(bytes[i], 8);
+        remember(i);
+        i += 1;
+      }
+    }
+    if (bits > 0) out.push((cur << (8 - bits)) & 255);
+    return out;
+  }
+
+  function bkLzUnpack(packed, maxOut) {
+    var out = [], cur = 0, left = 0, pos = 0;
+    function bit() {
+      if (left === 0) {
+        if (pos >= packed.length) return -1;
+        cur = packed[pos++];
+        left = 8;
+      }
+      var b = (cur >> 7) & 1;
+      cur = (cur << 1) & 255;
+      left -= 1;
+      return b;
+    }
+    function take(count) {
+      var v = 0;
+      for (var i = 0; i < count; i++) {
+        var b = bit();
+        if (b < 0) return -1;
+        v = (v << 1) | b;
+      }
+      return v;
+    }
+    while (true) {
+      var flag = bit();
+      if (flag < 0) break;
+      if (flag === 0) {
+        var byte = take(8);
+        if (byte < 0) break;
+        out.push(byte);
+      } else {
+        var dist = take(10), lenv = take(8);
+        if (dist < 0 || lenv < 0) break;
+        var d = dist + 1, len = lenv + BK_MINLEN, start = out.length - d;
+        if (start < 0) throw new Error('bad-distance');
+        for (var k = 0; k < len; k++) out.push(out[start + k]);
+      }
+      if (out.length > maxOut) throw new Error('too-big');
+    }
+    return out;
+  }
+
+  /* ── 코드 만들기 · 읽기 ───────────────────────────── */
+
+  /* 날짜는 「2020-01-01 부터 며칠」을 36진수로 줄인다(2026-12-02 → 1ywm, 10자 → 4자). */
+  function bkDayCode(key) {
+    var s = String(key === null || key === undefined ? '' : key);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+    var t = parseKey(s).getTime();
+    if (!isFinite(t)) return '';
+    return Math.round((t - new Date(2020, 0, 1).getTime()) / 86400000).toString(36);
+  }
+  function bkKeyFromDay(code) {
+    var s = String(code === null || code === undefined ? '' : code);
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;      /* 이미 날짜 모양이면 그대로 */
+    var n = parseInt(s, 36);
+    if (!isFinite(n) || n < 0 || n > 200000) return '';
+    var d = new Date(2020, 0, 1);
+    d.setDate(d.getDate() + n);
+    return fmtDate(d);
+  }
+  /* 마지막 결과는 한 글자로 */
+  var BK_RESULT_OUT = { again: 'a', hard: 'h', good: 'g', easy: 'e' };
+  var BK_RESULT_IN = { a: 'again', h: 'hard', g: 'good', e: 'easy' };
+  function bkResultCode(v) {
+    var s = bkStr(v);
+    return BK_RESULT_OUT[s] || s;
+  }
+  function bkResultFromCode(v) {
+    var s = bkStr(v);
+    return BK_RESULT_IN[s] || s;
+  }
+
+  function bkEncodeObject(obj) {
+    return BK_PREFIX + bkB64Enc(bkLzPack(bkUtf8Enc(JSON.stringify(obj))));
+  }
+
+  function bkDecodeCode(raw) {
+    var s = String(raw === null || raw === undefined ? '' : raw).replace(/\s+/g, '');
+    if (!s) return { ok: false, err: 'empty' };
+    if (s.slice(0, BK_PREFIX.length).toUpperCase() !== BK_PREFIX) return { ok: false, err: 'prefix' };
+    if (s.length > BK_MAX_CODE) return { ok: false, err: 'too-long' };
+    var bytes, plain, obj;
+    try { bytes = bkB64Dec(s.slice(BK_PREFIX.length)); } catch (e) { return { ok: false, err: 'broken' }; }
+    try { plain = bkUtf8Dec(bkLzUnpack(bytes, 4 * 1024 * 1024)); } catch (e2) { return { ok: false, err: 'broken' }; }
+    try { obj = JSON.parse(plain); } catch (e3) { return { ok: false, err: 'broken' }; }
+    if (!bkIsObj(obj) || obj.v !== 1) return { ok: false, err: 'format' };
+    if (!bkIsObj(obj.p) && !bkIsObj(obj.d) && !(obj.c && obj.c.length)) return { ok: false, err: 'format' };
+    return { ok: true, obj: obj };
+  }
+
+  /* 설정: 이용권 상태(premium_status)만 빼고 담는다 — 기기별 값이라 따라가면 안 된다. */
+  function bkSettingsForCode() {
+    var out = {};
+    for (var k in settings) {
+      if (!bkHas(settings, k)) continue;
+      if (k === 'premium_status') continue;
+      out[k] = settings[k];
+    }
+    return out;
+  }
+
+  /* 단어별 진도: [단계, 다음 복습일, 처음 배운 날, 총 복습, 성공, 난이도, 반복, 마지막 결과, 마지막 복습일]
+     건너뛴 단어는 ['s', 건너뛴 날] 하나로 줄인다. */
+  function bkProgressMap() {
+    var out = {};
+    for (var id in progress) {
+      if (!bkHas(progress, id)) continue;
+      var p = progress[id];
+      if (!p || typeof p !== 'object') continue;
+      if (p.skipped === true) { out[id] = ['s', bkDayCode(p.skippedAt)]; continue; }
+      var step = stepOf(p);
+      if (step < 0) step = 0;
+      out[id] = [
+        step,
+        bkDayCode(p.nextReviewDate),
+        bkDayCode(p.firstLearned),
+        bkNum(p.totalReviews, 0),
+        bkNum(p.successCount, 0),
+        bkNum(p.easeFactor, 2.5),
+        bkNum(p.repetitions, 0),
+        bkResultCode(p.lastResult),
+        bkDayCode(p.lastReviewed)
+      ];
+    }
+    return out;
+  }
+
+  /* 하루 기록: [새 단어, 복습 횟수, 채점, 정답, 회차별 수, 회차별 단어] */
+  function bkDailyMap() {
+    var out = {}, keys = [], n = 0;
+    try { n = localStorage.length || 0; } catch (e) { n = 0; }
+    if (n > 0) {
+      for (var i = 0; i < n; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('rv_d_') === 0) keys.push(k.slice(5));
+      }
+    } else {
+      for (var dk in dailyCache) { if (bkHas(dailyCache, dk)) keys.push(dk); }
+    }
+    for (var j = 0; j < keys.length; j++) {
+      var d = daily(keys[j]);
+      out[bkDayCode(keys[j]) || keys[j]] = [
+        d.newIds || [],
+        bkNum(d.reviews, 0),
+        bkNum(d.grades, 0),
+        bkNum(d.success, 0),
+        bkIsObj(d.reviewSteps) ? d.reviewSteps : null,
+        bkIsObj(d.reviewStepIds) ? d.reviewStepIds : null
+      ];
+    }
+    return out;
+  }
+
+  function bkCustomForCode() {
+    var out = [];
+    for (var i = 0; i < customWords.length; i++) {
+      var c = customWords[i];
+      if (!c || typeof c !== 'object' || !c.word) continue;
+      var syn = [];
+      if (Object.prototype.toString.call(c.synonyms) === '[object Array]') syn = c.synonyms;
+      out.push({
+        id: bkStr(c.id), word: bkStr(c.word), phonetic: bkStr(c.phonetic), pos: bkStr(c.pos),
+        meaning: bkStr(c.meaning), synonyms: syn, example: bkStr(c.example), exampleKo: bkStr(c.exampleKo),
+        level: bkStr(c.level) || 'basic', createdAt: bkStr(c.createdAt)
+      });
+    }
+    return out;
+  }
+
+  function bkBuildObject() {
+    return { v: 1, t: (new Date()).toISOString(), s: bkSettingsForCode(), p: bkProgressMap(), d: bkDailyMap(), c: bkCustomForCode() };
+  }
+
+  function bkMakeCode() {
+    var obj = bkBuildObject();
+    var code = bkEncodeObject(obj);
+    bkLastCode = code;
+    return code;
+  }
+
+  /* 백업 객체(코드) → 복원할 저장값 묶음(importBackupObject 가 그대로 받는 모양) */
+  function bkObjectToKeys(obj) {
+    var keys = {}, st = {};
+    for (var k in settings) { if (bkHas(settings, k)) st[k] = settings[k]; }
+    if (bkIsObj(obj.s)) {
+      for (var sk in obj.s) {
+        if (!bkHas(obj.s, sk)) continue;
+        if (sk === 'premium_status') continue;
+        st[sk] = obj.s[sk];
+      }
+    }
+    keys[SET_KEY] = st;
+
+    if (Object.prototype.toString.call(obj.c) === '[object Array]') keys[CUSTOM_KEY] = obj.c;
+
+    var p = bkIsObj(obj.p) ? obj.p : {};
+    for (var id in p) {
+      if (!bkHas(p, id)) continue;
+      var entry = bkProgressEntry(p[id]);
+      if (entry) keys['rv_p_' + id] = entry;
+    }
+    var d = bkIsObj(obj.d) ? obj.d : {};
+    for (var day in d) {
+      if (!bkHas(d, day)) continue;
+      var key = bkKeyFromDay(day);
+      if (!key) continue;
+      var dd = bkDailyEntry(d[day]);
+      if (dd) keys['rv_d_' + key] = dd;
+    }
+    return keys;
+  }
+
+  function bkProgressEntry(rec) {
+    if (Object.prototype.toString.call(rec) !== '[object Array]') return null;
+    if (rec[0] === 's') return { skipped: true, skippedAt: bkKeyFromDay(rec[1]) || bkStr(rec[1]) };
+    var step = Math.round(bkNum(rec[0], 0));
+    if (step < 0) step = 0;
+    if (step > STEPS.length - 1) step = STEPS.length - 1;
+    var next = bkKeyFromDay(rec[1]);
+    if (!next) return null;                       /* 다음 복습일이 없으면 진도로 볼 수 없다 */
+    var ef = bkNum(rec[5], 2.5);
+    return {
+      step: step,
+      repetitions: bkNum(rec[6], 0),
+      intervalDays: STEPS[step],
+      easeFactor: ef,
+      nextReviewDate: next,
+      stage: step >= 5 ? 'long' : (step >= 2 ? 'review' : 'short'),
+      lastResult: bkResultFromCode(rec[7]),
+      lastReviewed: bkKeyFromDay(rec[8]),
+      firstLearned: bkKeyFromDay(rec[2]) || next,
+      totalReviews: bkNum(rec[3], 0),
+      successCount: bkNum(rec[4], 0)
+    };
+  }
+
+  function bkDailyEntry(rec) {
+    if (Object.prototype.toString.call(rec) !== '[object Array]') return null;
+    var ids = [];
+    if (Object.prototype.toString.call(rec[0]) === '[object Array]') {
+      for (var i = 0; i < rec[0].length; i++) { if (typeof rec[0][i] === 'string') ids.push(rec[0][i]); }
+    }
+    var out = { newIds: ids, reviews: bkNum(rec[1], 0), grades: bkNum(rec[2], 0), success: bkNum(rec[3], 0) };
+    if (bkIsObj(rec[4])) out.reviewSteps = rec[4];
+    if (bkIsObj(rec[5])) out.reviewStepIds = rec[5];
+    return out;
+  }
+
+  /* ── 규모 · 시각 ─────────────────────────────────── */
+
+  function bkObjSummary(obj) {
+    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0;
+    var p = bkIsObj(obj.p) ? obj.p : {}, d = bkIsObj(obj.d) ? obj.d : {};
+    for (var id in p) {
+      if (!bkHas(p, id)) continue;
+      var r = p[id];
+      if (Object.prototype.toString.call(r) === '[object Array]' && r[0] === 's') skipped += 1;
+      else if (r) words += 1;
+    }
+    for (var day in d) {
+      if (!bkHas(d, day)) continue;
+      days += 1;
+      var r2 = d[day];
+      if (Object.prototype.toString.call(r2) === '[object Array]') reviews += bkNum(r2[1], 0);
+    }
+    if (Object.prototype.toString.call(obj.c) === '[object Array]') customs = obj.c.length;
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs };
+  }
+
+  function bkCurrentSummary() {
+    var words = 0, skipped = 0;
+    for (var id in progress) {
+      if (!bkHas(progress, id)) continue;
+      var p = progress[id];
+      if (!p) continue;
+      if (p.skipped === true) skipped += 1;
+      else words += 1;
+    }
+    var reviews = 0, days = 0, n = 0;
+    try { n = localStorage.length || 0; } catch (e) { n = 0; }
+    for (var i = 0; i < n; i++) {
+      var k = localStorage.key(i);
+      if (!k || k.indexOf('rv_d_') !== 0) continue;
+      days += 1;
+      var v = STORE.get(k, null);
+      if (bkIsObj(v)) reviews += bkNum(v.reviews, 0);
+    }
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customWords.length };
+  }
+
+  function bkParseTime(iso) {
+    var t = Date.parse(String(iso === null || iso === undefined ? '' : iso));
+    return isFinite(t) ? t : 0;
+  }
+  function bkWhen(iso) {
+    var t = bkParseTime(iso);
+    if (!t) return '';
+    var d = new Date(t);
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function bkAgo(iso) {
+    var t = bkParseTime(iso);
+    if (!t) return '';
+    var ms = (new Date()).getTime() - t;
+    if (ms < 0) ms = 0;
+    var min = Math.floor(ms / 60000);
+    if (min < 2) return '방금 전';
+    if (min < 60) return min + '분 전';
+    var hr = Math.floor(min / 60);
+    if (hr < 24) return hr + '시간 전';
+    var day = Math.floor(hr / 24);
+    if (day < 31) return day + '일 전';
+    return Math.floor(day / 30) + '개월 전';
+  }
+
+  function bkMeta() {
+    var m = STORE.get(BK_META_KEY, null);
+    if (!bkIsObj(m) || typeof m.at !== 'string') return null;
+    return m;
+  }
+  /* 백업을 남긴 시각을 기록한다. 복원 직후에는 백업 당시 시각(at)을 그대로 적는다. */
+  function bkSaveMeta(sum, at) {
+    var s = sum || bkCurrentSummary();
+    var m = {
+      at: (typeof at === 'string' && bkParseTime(at)) ? at : (new Date()).toISOString(),
+      words: bkNum(s.words, 0), reviews: bkNum(s.reviews, 0),
+      days: bkNum(s.days, 0), customs: bkNum(s.customs, 0)
+    };
+    STORE.set(BK_META_KEY, m);
+    return m;
+  }
+
+  /* 설정 화면 배지 — 7일 넘게 백업하지 않았고 진도가 있으면 조용히 알린다. */
+  function bkBadge() {
+    var sum = bkCurrentSummary();
+    if (!sum.words && !sum.skipped) return null;
+    var m = bkMeta();
+    if (!m) return { text: '백업 전', stale: true };
+    var days = Math.floor(((new Date()).getTime() - bkParseTime(m.at)) / 86400000);
+    if (days >= BK_STALE_DAYS) return { text: '백업한 지 ' + days + '일', stale: true };
+    return null;
+  }
+
+  function bkRowHTML() {
+    var b = bkBadge();
+    return '<button class="setting-row bk-open" data-action="open-progress-backup">' +
+      '<span>' + SVG_BK + ' 진도 백업 · 복원</span>' +
+      (b ? '<b class="bk-badge">' + esc(b.text) + '</b>' : '<b>코드 · 파일</b>') + '</button>' +
+      '<p class="sheet-note bk-hint">기기를 바꾸기 전에 백업 코드를 꼭 저장하세요. 코드 한 줄이나 파일 하나로 새 기기에서 그대로 이어서 공부할 수 있어요.</p>';
+  }
+
+  /* ── 화면 ───────────────────────────────────────── */
+
+  function bkSheetHTML() {
+    var sum = bkCurrentSummary();
+    var m = bkMeta();
+    var code = bkLastCode;
+    var html = '';
+    html += '<p class="sheet-sub">학습 진도 · 복습 일정 · 설정 · 내 단어를 한 줄 코드나 파일로 옮겨요. 이용권(PRO)은 담기지 않아요.</p>';
+
+    html += '<div class="bk-info">' +
+      '<p class="bk-info-top">지금 진도</p>' +
+      '<p class="bk-info-num">학습 단어 <b>' + numTxt(sum.words) + '개</b>' +
+      (sum.skipped ? ' · 건너뜀 ' + numTxt(sum.skipped) + '개' : '') +
+      '<br>복습 <b>' + numTxt(sum.reviews) + '회</b> · 학습일 <b>' + numTxt(sum.days) + '일</b>' +
+      (sum.customs ? ' · 내 단어 ' + numTxt(sum.customs) + '개' : '') + '</p>' +
+      '<p class="bk-info-meta">' + (m ? '마지막 백업 ' + bkWhen(m.at) + ' · ' + bkAgo(m.at) : '아직 백업한 적이 없어요') + '</p></div>';
+
+    html += '<p class="sheet-label">① 백업 코드</p>';
+    html += '<textarea id="bk-code" class="bk-code" readonly rows="4" aria-label="백업 코드">' + esc(code) + '</textarea>';
+    html += '<p class="bk-codelen">' + (code ? numTxt(code.length) + '자 · 메모·메일에 붙여넣어 두세요' : '') + '</p>';
+    if (code && code.length > 1200) html += '<p class="sheet-note">코드가 길어요. 여러 번 옮길 일이 있으면 「파일로 저장」을 권해요.</p>';
+    if (!sum.words && !sum.skipped) html += '<p class="sheet-note">아직 학습한 단어가 없어요. 조금 공부한 뒤에 백업해 두세요.</p>';
+    html += '<div class="bk-acts"><button class="btn primary" data-action="bk-copy">백업 코드 복사</button>' +
+      '<button class="btn ghost" data-action="bk-file">파일로 저장(.json)</button></div>';
+
+    html += '<p class="sheet-label">② 백업 코드 붙여넣기</p>';
+    html += '<textarea id="bk-code-input" class="bk-code bk-code-in" rows="3" placeholder="RV1-…" aria-label="백업 코드 붙여넣기">' + esc(bkInputText) + '</textarea>';
+    html += '<div class="bk-acts"><button class="btn ghost" data-action="bk-check">코드 확인</button>' +
+      '<label class="btn ghost bk-file-row">파일 선택(.json)<input id="backup-file" class="bk-input" type="file" accept=".json,.txt"></label></div>';
+    html += '<p class="sheet-note">복원은 합치기가 아니라 <b>교체</b>예요. 지금 진도는 백업 시점으로 바뀌고, 복원 직전 상태는 따로 저장해 두었다가 한 번 되돌릴 수 있어요.</p>';
+
+    if (bkPreview) html += bkPreviewHTML();
+    if (bkRestored) html += bkUndoHTML();
+    return html;
+  }
+
+  function bkPreviewHTML() {
+    var pv = bkPreview;
+    if (!pv || !pv.ok) {
+      return '<div class="bk-preview bk-err"><p class="bk-pv-top">복원할 수 없어요</p>' +
+        '<p class="bk-pv-msg">' + esc(pv ? pv.error : '') + '</p>' +
+        '<button class="btn ghost" data-action="bk-cancel-preview">닫기</button></div>';
+    }
+    var s = pv.sum, cur = bkCurrentSummary();
+    var rows = [
+      ['백업 시각', bkWhen(pv.at) + (bkAgo(pv.at) ? ' · ' + bkAgo(pv.at) : '')],
+      ['학습 단어', numTxt(s.words) + '개 → 지금 ' + numTxt(cur.words) + '개'],
+      ['복습 기록', numTxt(s.reviews) + '회 → 지금 ' + numTxt(cur.reviews) + '회'],
+      ['학습일', numTxt(s.days) + '일 → 지금 ' + numTxt(cur.days) + '일'],
+      ['내 단어', numTxt(s.customs) + '개 → 지금 ' + numTxt(cur.customs) + '개']
+    ];
+    var html = '<div class="bk-preview"><p class="bk-pv-top">이 백업으로 복원할까요?</p><dl class="bk-pv-list">';
+    for (var i = 0; i < rows.length; i++) html += '<dt>' + esc(rows[i][0]) + '</dt><dd>' + rows[i][1] + '</dd>';
+    html += '</dl><p class="bk-pv-note">복원하면 지금 기록은 <b>교체</b>돼요(합치지 않아요). 지금 상태는 자동으로 따로 저장해 두고, 복원 직후 한 번 되돌릴 수 있어요.</p>';
+    html += '<button class="btn primary" data-action="bk-restore">이 백업으로 복원</button>';
+    html += '<button class="btn ghost" data-action="bk-cancel-preview">취소</button></div>';
+    return html;
+  }
+
+  function bkUndoHTML() {
+    var snap = STORE.get(BK_UNDO_KEY, null);
+    if (!snap || !snap.keys) return '';
+    return '<div class="bk-undo"><p class="bk-undo-top">복원을 마쳤어요</p>' +
+      '<p class="bk-undo-sub">' + (bkWhen(snap.at) || '복원 직전') + ' 상태로 되돌릴 수 있어요(한 번만).</p>' +
+      '<button class="btn ghost" data-action="bk-undo">되돌리기</button></div>';
+  }
+
+  function openProgressBackup(tone) {
+    if (!isPro()) { openProSheet('backup'); return; }
+    sheetMode = 'backup';
+    bkPreview = null;
+    bkInputText = '';
+    bkRestored = (tone === 'restored');
+    bkMakeCode();
+    document.getElementById('sheet-title').textContent = '진도 백업 · 복원';
+    document.getElementById('sheet-body').innerHTML = bkSheetHTML();
+    var bf = document.getElementById('backup-file');
+    if (bf && bf.addEventListener) bf.addEventListener('change', onBackupFilePicked);
+    showSheet();
+  }
+
+  /* 미리보기만 다시 그린다(붙여넣은 코드는 그대로 둔다). */
+  function bkRerender() {
+    bkMakeCode();
+    document.getElementById('sheet-body').innerHTML = bkSheetHTML();
+    var bf = document.getElementById('backup-file');
+    if (bf && bf.addEventListener) bf.addEventListener('change', onBackupFilePicked);
+  }
+
+  function bkErrText(err) {
+    if (err === 'prefix') return '백업 코드가 아니에요. RV1- 로 시작하는 코드를 붙여넣어 주세요.';
+    if (err === 'too-long') return '코드가 너무 길어요. 복사한 내용이 맞는지 확인해 주세요.';
+    if (err === 'format') return '백업 코드 형식이 아니에요. 리리 보카에서 복사한 코드인지 확인해 주세요.';
+    if (err === 'empty') return '백업 코드를 붙여넣어 주세요.';
+    return '백업 코드를 읽지 못했어요. 일부만 복사됐는지 확인해 주세요.';
+  }
+
+  function bkShowPreviewError(msg) {
+    bkPreview = { ok: false, error: msg };
+    bkRestored = false;
+    bkRerender();
+    toast(msg);
+    return bkPreview;
+  }
+
+  /* 붙여넣은 코드 → 미리보기 */
+  function bkPreviewCode(text) {
+    var dec = bkDecodeCode(text);
+    if (!dec.ok) return bkShowPreviewError(bkErrText(dec.err));
+    var sum = bkObjSummary(dec.obj);
+    if (!sum.words && !sum.skipped && !sum.days && !sum.customs) {
+      return bkShowPreviewError('이 백업에는 담긴 진도가 없어요.');
+    }
+    bkPreview = { ok: true, kind: 'code', obj: dec.obj, sum: sum, at: dec.obj.t || '' };
+    bkRestored = false;
+    bkRerender();
+    return bkPreview;
+  }
+
+  function bkPreviewFromInput() {
+    var el = document.getElementById('bk-code-input');
+    var text = (el && el.value !== undefined && el.value !== null) ? String(el.value) : bkInputText;
+    bkInputText = text;
+    return bkPreviewCode(text);
+  }
+
+  /* 예전 JSON 백업 파일도 미리보기를 거쳐 복원한다. */
+  function bkSummaryFromBackup(bk) {
+    var p = (bk && bkIsObj(bk.keys)) ? bk.keys : {};
+    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0;
+    for (var k in p) {
+      if (!bkHas(p, k)) continue;
+      if (k.indexOf('rv_p_') === 0) {
+        if (p[k] && p[k].skipped === true) skipped += 1;
+        else if (p[k]) words += 1;
+      } else if (k.indexOf('rv_d_') === 0) {
+        days += 1;
+        if (bkIsObj(p[k])) reviews += bkNum(p[k].reviews, 0);
+      } else if (k === CUSTOM_KEY && Object.prototype.toString.call(p[k]) === '[object Array]') {
+        customs = p[k].length;
+      }
+    }
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs };
+  }
+
+  function bkPreviewFileText(text) {
+    var t = String(text === null || text === undefined ? '' : text).trim();
+    if (!t) return bkShowPreviewError('파일이 비어 있어요.');
+    if (/^RV1-/i.test(t.replace(/\s+/g, ''))) { bkInputText = t; return bkPreviewCode(t); }
+    var obj = null;
+    try { obj = JSON.parse(t); } catch (e) { obj = null; }
+    if (!obj || typeof obj !== 'object') return bkShowPreviewError('백업 파일을 읽지 못했어요. JSON 형식인지 확인해 주세요.');
+    if (obj.app && obj.app !== BACKUP_APP && BACKUP_APP_LEGACY.indexOf(obj.app) < 0) {
+      return bkShowPreviewError('리리 보카 백업 파일이 아니에요.');
+    }
+    var sum = bkSummaryFromBackup(obj);
+    if (!sum.words && !sum.skipped && !sum.days) return bkShowPreviewError('이 백업에는 담긴 진도가 없어요.');
+    bkPreview = { ok: true, kind: 'json', backup: obj, sum: sum, at: bkStr(obj.exportedAt) };
+    bkRestored = false;
+    bkRerender();
+    return bkPreview;
+  }
+
+  /* 복원: 지금 상태를 따로 저장한 뒤 백업으로 교체한다. */
+  function bkRestore() {
+    if (!isPro()) { openProSheet('backup'); return { ok: false, count: 0 }; }
+    var pv = bkPreview;
+    if (!pv || !pv.ok) { toast('먼저 백업을 확인해 주세요.'); return { ok: false, count: 0 }; }
+
+    var snap = backupObject();
+    STORE.set(BK_UNDO_KEY, { at: (new Date()).toISOString(), keys: snap.keys });
+
+    var res;
+    if (pv.kind === 'json') {
+      res = importBackupObject(pv.backup);
+    } else {
+      res = importBackupObject({
+        app: BACKUP_APP, kind: BACKUP_KIND, version: BACKUP_VERSION,
+        exportedAt: pv.at, count: 0, keys: bkObjectToKeys(pv.obj)
+      });
+    }
+    if (!res || !res.ok) { STORE.remove(BK_UNDO_KEY); return res || { ok: false, count: 0 }; }
+
+    bkSaveMeta(pv.sum, pv.at);
+    bkPreview = null;
+    openProgressBackup('restored');
+    return res;
+  }
+
+  /* 되돌리기 1회 */
+  function bkUndo() {
+    if (!isPro()) { openProSheet('backup'); return { ok: false, count: 0 }; }
+    var snap = STORE.get(BK_UNDO_KEY, null);
+    if (!snap || !snap.keys) { toast('되돌릴 백업이 없어요.'); return { ok: false, count: 0 }; }
+    var res = importBackupObject({ app: BACKUP_APP, kind: BACKUP_KIND, version: BACKUP_VERSION, keys: snap.keys });
+    if (res && res.ok) {
+      STORE.remove(BK_UNDO_KEY);
+      bkPreview = null;
+      openProgressBackup('');
+      toast('복원 직전 상태로 되돌렸어요.');
+    }
+    return res || { ok: false, count: 0 };
+  }
+
+  /* 파일로 저장(.json) — 저장하면 「백업했다」로 기록한다. */
+  function bkExportFile() {
+    var json = exportBackup();
+    if (!json) return false;               /* 판매용 웹의 무료 상태: 이용권 안내가 열린다 */
+    bkSaveMeta();
+    bkRerender();
+    return true;
+  }
+
+  /* 코드 상자에서 골라 복사(클립보드 API 가 없거나 막힌 환경) */
+  function bkSelectCopy(code) {
+    var ta = document.getElementById('bk-code');
+    if (!ta) return false;
+    var ok = false;
+    try { if (ta.focus) ta.focus(); } catch (e) {}
+    try { if (ta.select) ta.select(); } catch (e2) {}
+    try { if (ta.setSelectionRange) ta.setSelectionRange(0, code.length); } catch (e3) {}
+    try { if (document.execCommand) ok = !!document.execCommand('copy'); } catch (e4) { ok = false; }
+    return ok;
+  }
+
+  function bkCopyCode() {
+    if (!bkLastCode) bkMakeCode();
+    var code = bkLastCode;
+    var meta = bkCurrentSummary();
+    var finish = function (ok) {
+      bkSaveMeta(meta);
+      bkRerender();
+      toast(ok ? ('백업 코드를 복사했어요 · ' + numTxt(code.length) + '자') : ('코드 상자를 길게 눌러 복사해 주세요 · ' + numTxt(code.length) + '자'));
+    };
+    var clip = null;
+    try { if (typeof navigator !== 'undefined' && navigator) clip = navigator.clipboard || null; } catch (e5) { clip = null; }
+    if (clip && clip.writeText) {
+      try {
+        var pr = clip.writeText(code);
+        if (pr && pr.then) pr.then(function () { finish(true); }, function () { finish(bkSelectCopy(code)); });
+        else finish(true);
+        return true;
+      } catch (e6) {
+        finish(bkSelectCopy(code));
+        return true;
+      }
+    }
+    finish(bkSelectCopy(code));
+    return true;
   }
 
   /* ═══════════════ 11. 탭 · 액션 ═══════════════ */
@@ -9769,6 +10541,13 @@
     if (name === 'delete-custom-word') { deleteCustomWord(el.getAttribute('data-word')); return; }
     if (name === 'cancel-delete-word') { openDetail(el.getAttribute('data-word')); return; }
     if (name === 'export-backup') { exportBackup(); return; }
+    if (name === 'open-progress-backup') { openProgressBackup(''); return; }
+    if (name === 'bk-copy') { bkCopyCode(); return; }
+    if (name === 'bk-file') { bkExportFile(); return; }
+    if (name === 'bk-check') { bkPreviewFromInput(); return; }
+    if (name === 'bk-restore') { bkRestore(); return; }
+    if (name === 'bk-cancel-preview') { bkPreview = null; bkRestored = false; bkRerender(); return; }
+    if (name === 'bk-undo') { bkUndo(); return; }
     if (name === 'start-today') { startTodaySession(); return; }
     if (name === 'start-new') { startNewSession(); return; }
     if (name === 'start-review') { startReviewSession(); return; }
