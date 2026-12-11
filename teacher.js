@@ -12,10 +12,14 @@
     expert: '심화', idiom: '숙어', essential: '필수', hard: '고난도'
   };
 
-  var cfg = { url: '', code: '', name: '', auto: true };
+  var cfg = { url: '', code: '', name: '', auto: true, requireSpeak: false };
   var students = [];
   var sampleMode = true;
   var view = { cls: 'all', onlyTodo: false, q: '', sort: 'need' };
+  var speakRows = [];                     /* 말하기 기록(시트 action=speak 또는 샘플) */
+  var speakLive = false;                  /* 시트에서 실제 기록을 받았는지 */
+  var speakView = { cls: 'all', stage: 'all', q: '', from: '', to: '' };
+  var SPEAK_STAGE = { first: '첫 학습', d1: '1일차', d3: '3일차', d7: '7일차', d14: '14일차', d30: '30일차' };
   var lastSync = 0;
   var syncState = '';           /* '', 'loading', 'ok', 'err' */
   var syncMsg = '';
@@ -252,11 +256,192 @@
     body.innerHTML = html;
   }
 
+
+  /* ── 말하기 기록 ─────────────────────────────
+     학생 앱이 보낸 기록(구글 시트 action=speak)을 표로 보여 준다.
+     시트 웹앱이 아직 action=speak 를 지원하지 않으면 샘플 기록으로 화면을 보여 주고 안내를 남긴다. */
+
+  function sampleSpeakRows() {
+    var now = Date.now(), D = 86400000;
+    var words = [
+      ['peel', 'Peel the apple before you eat it.', 'peel the apple before you eat it'],
+      ['pension', 'He lives on a small pension.', 'he lives on a small pension'],
+      ['perceive', 'We perceive the world through our senses.', 'we perceive the world through our senses'],
+      ['resilient', 'She stayed resilient after the failure.', 'she stayed resilient after the failure'],
+      ['dichotomy', 'There is a dichotomy between the two plans.', 'there is a dichotomy between the two plans'],
+      ['account for', 'This accounts for the missing data.', 'this accounts for the missing data']
+    ];
+    var stages = ['first', 'd1', 'd3', 'd7', 'd14', 'd30'];
+    var src = students.length ? students : sampleStudents();
+    var rows = [];
+    for (var i = 0; i < src.length; i++) {
+      var st = src[i];
+      var n = 2 + (i % 4);
+      for (var j = 0; j < n; j++) {
+        var w = words[(i + j) % words.length];
+        var stage = stages[(i + j) % stages.length];
+        var ok = ((i + j) % 5) !== 0;
+        rows.push({
+          at: new Date(now - (j * 7 + i) * 3600000 - (i % 3) * D).toISOString(),
+          className: st.className || '반 미지정',
+          studentName: st.studentName,
+          stage: stage,
+          word: w[0],
+          target: w[1],
+          transcript: ok ? w[2] : w[2].split(' ').slice(0, 2).join(' '),
+          matched: ok
+        });
+      }
+    }
+    rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    return rows;
+  }
+
+  function speakClasses() {
+    var seen = {}, out = [];
+    for (var i = 0; i < speakRows.length; i++) {
+      var c = speakRows[i].className || '반 미지정';
+      if (!seen[c]) { seen[c] = 1; out.push(c); }
+    }
+    out.sort();
+    return out;
+  }
+
+  function filteredSpeakRows() {
+    return speakRows.filter(function (r) {
+      if (speakView.cls !== 'all' && (r.className || '반 미지정') !== speakView.cls) return false;
+      if (speakView.stage !== 'all' && r.stage !== speakView.stage) return false;
+      if (speakView.q) {
+        var q = speakView.q.toLowerCase();
+        var hay = (r.studentName + ' ' + r.word + ' ' + r.transcript).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      var d = String(r.at || '').slice(0, 10);
+      if (speakView.from && d && d < speakView.from) return false;
+      if (speakView.to && d && d > speakView.to) return false;
+      return true;
+    });
+  }
+
+  function speakDate(r) {
+    var d = new Date(r.at);
+    if (!isFinite(d.getTime())) return String(r.at || '').slice(5, 10).replace('-', '.');
+    return pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function renderSpeakChips() {
+    var box = $('#speak-chips');
+    if (!box) return;
+    var cls = speakClasses();
+    var html = '<button class="chip' + (speakView.cls === 'all' ? ' active' : '') + '" data-speak-class="all">전체</button>';
+    cls.forEach(function (c) {
+      html += '<button class="chip' + (speakView.cls === c ? ' active' : '') + '" data-speak-class="' + esc(c) + '">' + esc(c) + '</button>';
+    });
+    box.innerHTML = html;
+  }
+
+  function renderSpeak() {
+    if (!$('#speak-body')) return;
+    var rows = filteredSpeakRows();
+    var total = rows.length, pass = 0, by = {};
+    rows.forEach(function (r) {
+      if (r.matched) pass += 1;
+      if (!by[r.stage]) by[r.stage] = { n: 0, p: 0 };
+      by[r.stage].n += 1;
+      if (r.matched) by[r.stage].p += 1;
+    });
+    var rate = total ? Math.round(pass / total * 100) : 0;
+    $('#speak-count').textContent = total + '건';
+    var k = '<div class="kpi"><span class="kpi-label">기록</span><b class="kpi-num">' + num(total) + '<small>건</small></b></div>' +
+      '<div class="kpi"><span class="kpi-label">통과율</span><b class="kpi-num">' + rate + '<small>%</small></b></div>';
+    var order = ['first', 'd1', 'd3', 'd7', 'd14', 'd30'];
+    for (var i = 0; i < order.length; i++) {
+      var b = by[order[i]];
+      if (!b) continue;
+      k += '<div class="kpi"><span class="kpi-label">' + SPEAK_STAGE[order[i]] + '</span><b class="kpi-num">' +
+        Math.round(b.p / b.n * 100) + '<small>% · ' + b.n + '건</small></b></div>';
+    }
+    $('#speak-kpis').innerHTML = k;
+
+    var html = '';
+    rows.forEach(function (r) {
+      html += '<tr class="' + (r.matched ? '' : 'todo') + '">' +
+        '<td data-label="날짜"><span class="recent">' + esc(speakDate(r)) + '</span></td>' +
+        '<td data-label="학생"><div class="stu-name"><span class="avatar" aria-hidden="true">' + esc(String(r.studentName || '?').slice(0, 1)) + '</span>' +
+          '<span class="stu-text">' + esc(r.studentName) + '</span></div>' +
+          '<span class="class-tag">' + esc(r.className || '반 미지정') + '</span></td>' +
+        '<td data-label="단계"><span class="stage-tag">' + esc(SPEAK_STAGE[r.stage] || r.stage) + '</span></td>' +
+        '<td data-label="단어"><span class="num-cell">' + esc(r.word) + '</span></td>' +
+        '<td data-label="목표 문장"><span class="sp-cell">' + esc(r.target) + '</span></td>' +
+        '<td data-label="인식된 문장"><span class="sp-cell">' + esc(r.transcript || '—') + '</span></td>' +
+        '<td data-label="통과"><span class="badge ' + (r.matched ? 'done' : 'miss') + '">' +
+          (r.matched ? '✅ 통과' : '🔁 다시') + '</span></td></tr>';
+    });
+    $('#speak-body').innerHTML = html;
+    $('#speak-empty').hidden = rows.length > 0;
+    var note = $('#speak-note');
+    if (note) {
+      note.innerHTML = '<b>' + (speakLive ? '구글 시트에서 받은 기록' : (isLinked() ? '시트 미연동 — 샘플 기록으로 보여 주는 중' : '샘플 기록')) + '</b>' +
+        ' · 말해 보기는 발음 점수가 아니라 「말했는지」만 확인합니다(문장 일치 70% 이상 · 0.8초 이상 · 목표 단어 포함). ' +
+        '오디오는 저장하지 않고 인식된 문장만 남기며, 기록은 학원이 정한 기간만 보관하고 시트에서 지울 수 있어요.';
+    }
+  }
+
+  function speakCsv() {
+    var rows = filteredSpeakRows();
+    var head = ['날짜', '학생', '반', '단계', '단어', '목표문장', '인식문장', '통과'];
+    var lines = [head.join(',')];
+    rows.forEach(function (r) {
+      var cells = [String(r.at || ''), r.studentName, r.className || '', SPEAK_STAGE[r.stage] || r.stage,
+        r.word, r.target, r.transcript, r.matched ? '통과' : '다시'];
+      lines.push(cells.map(function (v) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"'; }).join(','));
+    });
+    var csv = '\ufeff' + lines.join('\n');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'riri-speak-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 800);
+    toast('말하기 기록 ' + rows.length + '건을 CSV로 내려받아요');
+    return csv;
+  }
+
+  /* 시트에서 말하기 기록(있으면) — 웹앱이 action=speak 를 지원할 때만 값이 온다. */
+  function speakFromSheet() {
+    if (!isLinked()) { speakLive = false; return; }
+    jsonp(cfg.url, { action: 'speak', academy: cfg.code || '' }).then(function (data) {
+      var list = (data && data.rows) || (Object.prototype.toString.call(data) === '[object Array]' ? data : null);
+      if (!list) throw new Error('none');
+      speakRows = list.map(function (r) {
+        return {
+          at: r.at || r.dateTime || r.updatedAt || '',
+          studentName: r.studentName || r.name || '',
+          className: r.className || r.class || '',
+          stage: r.stage || 'first',
+          word: r.word || '',
+          target: r.target || r.targetSentence || '',
+          transcript: r.transcript || '',
+          matched: truthy(r.matched) || String(r.matched) === '1'
+        };
+      });
+      speakLive = true;
+      renderSpeak();
+    }).catch(function () {
+      speakLive = false;
+      renderSpeak();
+    });
+  }
+
   function renderAll() {
     renderChips();
     renderKpis();
     renderTable();
     renderMode();
+    renderSpeakChips();
+    renderSpeak();
   }
 
   /* ── 연동 상태 표시 ────────────────────────── */
@@ -342,6 +527,7 @@
         cfg.code = String(o.code || '');
         cfg.name = String(o.name || '');
         cfg.auto = o.auto !== false;
+        cfg.requireSpeak = o.requireSpeak === true;
       }
     } catch (e) {}
   }
@@ -386,6 +572,7 @@
       var list = (data.students || []).map(normalizeStudent).filter(function (s) { return s.studentName; });
       students = list;
       sampleMode = false;
+      speakFromSheet();
       lastSync = Date.now();
       syncState = 'ok';
       renderAll();
@@ -432,6 +619,8 @@
     sampleMode = true;
     syncState = '';
     syncMsg = '';
+    speakRows = sampleSpeakRows();
+    speakLive = false;
     renderAll();
   }
 
@@ -442,6 +631,8 @@
     $('#cfg-name').value = cfg.name || '';
     $('#cfg-auto-input').checked = cfg.auto !== false;
     $('#cfg-auto').classList.toggle('on', cfg.auto !== false);
+    var sp = $('#cfg-speak-input');
+    if (sp) { sp.checked = cfg.requireSpeak === true; $('#cfg-speak').classList.toggle('on', sp.checked); }
     setConnStatus(isLinked()
       ? (syncState === 'ok' ? '연결됐어요 · 학생 ' + students.length + '명' : '연동 URL이 저장돼 있어요. [연결 테스트]로 확인해 보세요.')
       : '아직 연동하지 않았어요.', isLinked() ? 'ok' : '');
@@ -464,6 +655,8 @@
     cfg.code = $('#cfg-code').value.trim();
     cfg.name = $('#cfg-name').value.trim();
     cfg.auto = $('#cfg-auto-input').checked;
+    var spIn = $('#cfg-speak-input');
+    cfg.requireSpeak = !!(spIn && spIn.checked);
     saveCfgToDisk();
     if (!isLinked()) {
       setConnStatus('연동 URL이 비어 있어요. 저장은 했지만 실제 학생 데이터는 불러오지 않아요.', 'err');
@@ -493,13 +686,18 @@
   function studentGuide() {
     var url = cfg.url || $('#cfg-url').value.trim() || 'https://anisolco.github.io/Recall-voca/';
     var code = cfg.code || $('#cfg-code').value.trim();
+    /* 말하기 필수면 학생이 붙여넣을 학원 URL 에 speak=1 을 붙여 보낸다(학생 앱이 이 값을 읽는다). */
+    var speakUrl = url;
+    if (cfg.requireSpeak) speakUrl = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'speak=1';
+    var speakLine = cfg.requireSpeak ? '   ※ 이 학원은 말하기를 확인합니다 — 「말해 보기」를 한 번 해야 복습이 끝나요.\n' : '';
     var txt =
       '[리리 보카] 학원 학습 안내\n' +
       '1) 아래 링크를 휴대폰 브라우저로 열어 주세요(홈 화면에 추가하면 앱처럼 써요).\n' +
       '   ' + (url.indexOf('script.google.com') >= 0 ? 'https://anisolco.github.io/Recall-voca/' : url) + '\n' +
       '2) 오른쪽 위 설정(≡) → 「🏫 학원·선생님 연동」을 눌러 주세요.\n' +
       '3) 학원/시트 연결 URL에 아래 주소를, 반과 이름을 적고 저장해 주세요.\n' +
-      (cfg.url ? '   URL: ' + cfg.url + '\n' : '   URL: (선생님께 받은 주소)\n') +
+      (cfg.url ? '   URL: ' + speakUrl + '\n' : '   URL: (선생님께 받은 주소)\n') +
+      speakLine +
       '   반: 예) 고1A — 선생님이 정한 반 이름 그대로\n' +
       '   이름: 본인 이름\n' +
       '4) 하루 학습(새 단어 + 복습)을 마치면 선생님 화면에 자동으로 표시돼요.\n' +
@@ -898,6 +1096,13 @@
       var t = e.target;
       if (!t || !t.closest) return;
 
+      var schip = t.closest('[data-speak-class]');
+      if (schip) {
+        speakView.cls = schip.getAttribute('data-speak-class');
+        renderSpeakChips();
+        renderSpeak();
+        return;
+      }
       var chip = t.closest('[data-class]');
       if (chip) {
         view.cls = chip.getAttribute('data-class');
@@ -960,6 +1165,7 @@
         return;
       }
       if (act === 'copy-all') { bulkMemo(); return; }
+      if (act === 'speak-csv') { speakCsv(); return; }
       if (act === 'scroll-exam') { $('#exam').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       if (act === 'preview-parse') { renderParsePreview(); return; }
       if (act === 'save-set') { saveSet(); return; }
@@ -983,6 +1189,33 @@
     });
     $('#cfg-auto-input').addEventListener('change', function () {
       $('#cfg-auto').classList.toggle('on', this.checked);
+    });
+    var spk = $('#cfg-speak-input');
+    if (spk) spk.addEventListener('change', function () {
+      $('#cfg-speak').classList.toggle('on', this.checked);
+      cfg.requireSpeak = this.checked;
+      saveCfgToDisk();
+      toast(this.checked ? '말하기 필수로 설정했어요 · 학생 안내 문구를 다시 보내 주세요' : '말하기 필수를 껐어요');
+    });
+    var spkRow = $('#cfg-speak');
+    if (spkRow) spkRow.addEventListener('click', function (e) {
+      if (e.target.closest('input')) return;
+      e.preventDefault();
+      var inp = $('#cfg-speak-input');
+      inp.checked = !inp.checked;
+      inp.dispatchEvent(new Event('change'));
+    });
+    ['#speak-q', '#speak-stage', '#speak-from', '#speak-to'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', function () {
+        if (sel === '#speak-q') speakView.q = this.value || '';
+        else if (sel === '#speak-stage') speakView.stage = this.value || 'all';
+        else if (sel === '#speak-from') speakView.from = this.value || '';
+        else speakView.to = this.value || '';
+        renderSpeakChips();
+        renderSpeak();
+      });
     });
     $('#cfg-auto').addEventListener('click', function (e) {
       if (e.target.closest('input')) return;
@@ -1025,7 +1258,9 @@
     if (isLinked()) {
       students = [];
       sampleMode = false;
+      speakRows = [];
       syncFromSheet(false);
+      speakFromSheet();
     } else {
       useSample();
     }

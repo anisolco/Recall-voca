@@ -1661,6 +1661,21 @@
     ltTimer = setTimeout(ltNext, LT_FEEDBACK_MS);
   }
 
+  /* 「모름」 — 찍지 않고 오답(0점)으로 넘긴다. */
+  function ltPickUnknown() {
+    if (!ltState || ltState.phase !== 'q' || ltState.checked) return;
+    var q = ltState.qs[ltState.index];
+    if (!q) return;
+    ltState.picked = null;
+    ltState.unknown = true;
+    ltState.checked = true;
+    ltState.result = 'wrong';
+    ltState.results[ltState.index] = 0;
+    renderLevelTest();
+    if (ltTimer) clearTimeout(ltTimer);
+    ltTimer = setTimeout(ltNext, LT_FEEDBACK_MS);
+  }
+
   function ltNext() {
     if (!ltState || ltState.phase !== 'q' || !ltState.checked) return;
     ltTimer = null;
@@ -1834,10 +1849,15 @@
     if (checked) {
       html += ok
         ? '<div class="fb ok"><span aria-hidden="true">✓</span><span>정답 · <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + '</span></div>'
-        : '<div class="fb bad"><span aria-hidden="true">✕</span><span>정답은 <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + '</span></div>';
+        : '<div class="fb bad"><span aria-hidden="true">✕</span><span>' +
+          (ltState.unknown ? '모름으로 표시했어요 · ' : '') +
+          '정답은 <b class="fb-word">' + esc(w.word) + '</b> · ' + esc(w.meaning) + '</span></div>';
       html += '<div class="auto-track ' + (ok ? 'ok' : 'bad') + '"><i style="animation-duration:' + LT_FEEDBACK_MS + 'ms"></i></div>' +
         '<p class="auto-hint">이어서 다음 문제로 넘어가요 · 화면을 탭하면 바로</p>';
     } else {
+      /* 모르는 단어는 찍지 않고 「모름」으로 넘긴다 — 0점 처리, 다음 문항으로. */
+      html += '<button class="lt-unknown" data-action="lt-unknown" aria-label="모르겠어요 — 0점으로 넘어가요">' +
+        '<span>모르겠어요</span><b>모름</b></button>';
       html += '<p class="lt-q-note">점수는 마지막에 한 번에 알려드려요. 편하게 골라 주세요.</p>';
     }
     html += '</section>';
@@ -3202,6 +3222,8 @@
     var next = playSeq.steps[playSeq.idx];
     if (!next) {
       playSeq.active = false;
+      /* 발음 3회 · 예문 2회가 끝난 뒤에 「말해 보기」를 내민다. */
+      speakRevealCta();
       /* 마지막 예문의 밑줄이 사라질 시간을 조금 두고 진행 표시를 되돌린다. */
       playSeq.timer = setTimeout(function () {
         playSeq.timer = null;
@@ -3791,6 +3813,8 @@
   }
 
   function armAutoNext(missed) {
+    /* 학원이 말하기 필수를 켰으면, 이 단어를 말해 보기 전에는 자동으로 넘기지 않는다. */
+    if (speakGateBlocked()) { cancelAutoNext(); return; }
     cancelAutoNext();
     autoNext.pending = true;
     autoNext.correct = !missed;
@@ -4927,6 +4951,7 @@
       (w.example ? exHTML : '') +
       (syns ? '<div class="syn">유의어 ' + syns + '</div>' : '') +
       '</section>';
+    html += speakCtaHTML('first', w, (w.example || w.word), !settings.autoSpeak);
     html += '<div class="learn-acts">' +
       '<button class="btn primary" data-action="next-word">' +
       (session.learnIndex + 1 < total ? '모르는 단어 · 외우기' : '빈칸 테스트 시작') + '</button>' +
@@ -5491,6 +5516,8 @@
         html += '<div class="fb-read">' + speakBtn(sent.en, '예문 듣기', 'read-btn', 'rd-quiz') +
           '<span class="fb-read-tip">읽는 단어에 밑줄이 그어져요</span></div>';
       }
+      /* 정답이 공개된 화면에서 목표 예문을 한 번 읽어 본다(단계명을 붙여 기록). */
+      html += speakCtaHTML(session.lastStage || 'first', w, (sent && sent.en) ? sent.en : (w.example || w.word), true);
       html += '<div class="auto-track ' + (wrong ? 'bad' : 'ok') + '">' +
         '<i style="animation-duration:' + (wrong ? AUTO_WRONG : AUTO_MIN_CORRECT) + 'ms"></i></div>' +
         '<p class="auto-hint">이어서 다음 문제로 넘어가요 · 화면을 탭하면 바로</p>';
@@ -5549,6 +5576,7 @@
       (graded && !wrongList.length ? wrongCleanHTML() : '') +
       (wrongList.length ? '' : stackHTML) +
       '</section>' +
+      speakListHTML(speakSessionIds()) +
       wrongReviewHTML() +
       (wrongList.length ? stackHTML : '');
     return html;
@@ -5770,6 +5798,8 @@
     /* 전투: 정답이면 공격, 오답이면 반격. 학습 저장 로직은 그대로 둔다. */
     rpgOnAnswer(missed);
     var prev = progress[id] || null;
+    /* 이번 시험이 몇 일차 복습인지 — 말하기 기록의 단계명이 된다. */
+    session.lastStage = speakStageOfStep(prev ? stepOf(prev) : -1);
 
     /* 이번 시험에서 한 번이라도 틀린 단어는 재시험에서 맞혀도 오답 노트에 남긴다. */
     if (missed) addWrongId(id);
@@ -9394,6 +9424,9 @@
       '<span>몬스터 배틀 연출</span><span class="switch' + (settings.rpgFx !== false ? ' on' : '') + '"><i></i></span></button>';
     html += '<button class="setting-row" data-action="toggle-sfx" aria-pressed="' + (settings.sfx !== false ? 'true' : 'false') + '">' +
       '<span>' + SVG_SOUND + ' 효과음 (정답 · 콤보 · 타임어택)</span><span class="switch' + (settings.sfx !== false ? ' on' : '') + '"><i></i></span></button>';
+    html += '<p class="sheet-label">말하기</p>';
+    html += speakLogRowHTML();
+    html += '<p class="sheet-note">말해 보기로 확인한 기록이에요. 학원 대시보드 연동을 켜면 선생님에게 보입니다.</p>';
     html += '<p class="sheet-label">학습 기록</p>';
     if (isPro()) {
       html += bkRowHTML();
@@ -9665,6 +9698,7 @@
     progress = {};
     dailyCache = {};
     loadProgress();
+    speakLoad();
     session = null;
     try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
     masterFlashLevel = 0;
@@ -10013,7 +10047,7 @@
   }
 
   function bkBuildObject() {
-    return { v: 1, t: (new Date()).toISOString(), s: bkSettingsForCode(), p: bkProgressMap(), d: bkDailyMap(), c: bkCustomForCode() };
+    return { v: 1, t: (new Date()).toISOString(), s: bkSettingsForCode(), p: bkProgressMap(), d: bkDailyMap(), c: bkCustomForCode(), k: speakLogForCode() };
   }
 
   function bkMakeCode() {
@@ -10043,6 +10077,14 @@
       if (!bkHas(p, id)) continue;
       var entry = bkProgressEntry(p[id]);
       if (entry) keys['rv_p_' + id] = entry;
+    }
+    if (Object.prototype.toString.call(obj.k) === '[object Array]') {
+      var sp = [];
+      for (var ki = 0; ki < obj.k.length; ki++) {
+        var spk = bkSpeakEntry(obj.k[ki]);
+        if (spk) sp.push(spk);
+      }
+      if (sp.length) keys[SPEAK_KEY] = sp;
     }
     var d = bkIsObj(obj.d) ? obj.d : {};
     for (var day in d) {
@@ -10094,7 +10136,7 @@
   /* ── 규모 · 시각 ─────────────────────────────────── */
 
   function bkObjSummary(obj) {
-    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0;
+    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0, speaks = 0;
     var p = bkIsObj(obj.p) ? obj.p : {}, d = bkIsObj(obj.d) ? obj.d : {};
     for (var id in p) {
       if (!bkHas(p, id)) continue;
@@ -10109,7 +10151,8 @@
       if (Object.prototype.toString.call(r2) === '[object Array]') reviews += bkNum(r2[1], 0);
     }
     if (Object.prototype.toString.call(obj.c) === '[object Array]') customs = obj.c.length;
-    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs };
+    if (Object.prototype.toString.call(obj.k) === '[object Array]') speaks = obj.k.length;
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs, speaks: speaks };
   }
 
   function bkCurrentSummary() {
@@ -10130,7 +10173,7 @@
       var v = STORE.get(k, null);
       if (bkIsObj(v)) reviews += bkNum(v.reviews, 0);
     }
-    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customWords.length };
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customWords.length, speaks: speakLog.length };
   }
 
   function bkParseTime(iso) {
@@ -10244,7 +10287,8 @@
       ['학습 단어', numTxt(s.words) + '개 → 지금 ' + numTxt(cur.words) + '개'],
       ['복습 기록', numTxt(s.reviews) + '회 → 지금 ' + numTxt(cur.reviews) + '회'],
       ['학습일', numTxt(s.days) + '일 → 지금 ' + numTxt(cur.days) + '일'],
-      ['내 단어', numTxt(s.customs) + '개 → 지금 ' + numTxt(cur.customs) + '개']
+      ['내 단어', numTxt(s.customs) + '개 → 지금 ' + numTxt(cur.customs) + '개'],
+      ['말하기 기록', numTxt(s.speaks) + '건 → 지금 ' + numTxt(cur.speaks) + '건']
     ];
     var html = '<div class="bk-preview"><p class="bk-pv-top">이 백업으로 복원할까요?</p><dl class="bk-pv-list">';
     for (var i = 0; i < rows.length; i++) html += '<dt>' + esc(rows[i][0]) + '</dt><dd>' + rows[i][1] + '</dd>';
@@ -10305,7 +10349,7 @@
     var dec = bkDecodeCode(text);
     if (!dec.ok) return bkShowPreviewError(bkErrText(dec.err));
     var sum = bkObjSummary(dec.obj);
-    if (!sum.words && !sum.skipped && !sum.days && !sum.customs) {
+    if (!sum.words && !sum.skipped && !sum.days && !sum.customs && !sum.speaks) {
       return bkShowPreviewError('이 백업에는 담긴 진도가 없어요.');
     }
     bkPreview = { ok: true, kind: 'code', obj: dec.obj, sum: sum, at: dec.obj.t || '' };
@@ -10324,7 +10368,7 @@
   /* 예전 JSON 백업 파일도 미리보기를 거쳐 복원한다. */
   function bkSummaryFromBackup(bk) {
     var p = (bk && bkIsObj(bk.keys)) ? bk.keys : {};
-    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0;
+    var words = 0, skipped = 0, reviews = 0, days = 0, customs = 0, speaks = 0;
     for (var k in p) {
       if (!bkHas(p, k)) continue;
       if (k.indexOf('rv_p_') === 0) {
@@ -10335,9 +10379,11 @@
         if (bkIsObj(p[k])) reviews += bkNum(p[k].reviews, 0);
       } else if (k === CUSTOM_KEY && Object.prototype.toString.call(p[k]) === '[object Array]') {
         customs = p[k].length;
+      } else if (k === SPEAK_KEY && Object.prototype.toString.call(p[k]) === '[object Array]') {
+        speaks = p[k].length;
       }
     }
-    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs };
+    return { words: words, skipped: skipped, reviews: reviews, days: days, customs: customs, speaks: speaks };
   }
 
   function bkPreviewFileText(text) {
@@ -10351,7 +10397,7 @@
       return bkShowPreviewError('리리 보카 백업 파일이 아니에요.');
     }
     var sum = bkSummaryFromBackup(obj);
-    if (!sum.words && !sum.skipped && !sum.days) return bkShowPreviewError('이 백업에는 담긴 진도가 없어요.');
+    if (!sum.words && !sum.skipped && !sum.days && !sum.speaks) return bkShowPreviewError('이 백업에는 담긴 진도가 없어요.');
     bkPreview = { ok: true, kind: 'json', backup: obj, sum: sum, at: bkStr(obj.exportedAt) };
     bkRestored = false;
     bkRerender();
@@ -10446,6 +10492,503 @@
     return true;
   }
 
+  /* ═══════════════ 10-d. 말해 보기 · 말하기 기록 ═══════════════
+
+     학습·복습 화면에서 목표 문장을 마이크로 읽고, 「말했는지」만 확인한다(발음 점수 아님).
+     - 통과 기준: 목표 문장 단어 일치율 0.7 이상 · 0.8초 이상 음성 · 목표 단어 포함
+     - 인식이 없는 브라우저(iOS Safari 등)는 「직접 말하고 체크」로 대신한다.
+     - 기록은 기기 localStorage(rv_speak_log)에 최근 300건. 오디오는 저장하지 않는다.
+     - 학원 연결 URL 에 speak=1 이 붙어 있으면 「말하기 필수」 — 건너뛰기 숨김. 실패해도 재시도만 요구한다. */
+
+  var SPEAK_KEY = 'rv_speak_log';
+  var SPEAK_MAX = 300;
+  var SPEAK_PASS_RATIO = 0.7;
+  var SPEAK_MIN_MS = 800;
+  var SPEAK_LISTEN_MAX = 15000;
+  var SPEAK_STAGE_KO = { first: '첫 학습', d1: '1일차', d3: '3일차', d7: '7일차', d14: '14일차', d30: '30일차' };
+
+  var speakLog = [];
+  var speakState = null;     /* 지금 열려 있는 시트 상태 */
+  var speakClock = null;     /* 시계 주입(검증용) — 비어 있으면 실제 시각 */
+  function speakNow() { return (speakClock === null) ? (new Date()).getTime() : speakClock; }
+  var speakRec = null;       /* SpeechRecognition 인스턴스 */
+  var speakSentIds = {};     /* 이번 세션에서 말해 보기를 마친 단어 */
+
+  function speakStageKo(stage) { return SPEAK_STAGE_KO[stage] || '학습'; }
+
+  /* 이전 단계(step) → 단계 이름. 첫 학습은 prev 가 없다. */
+  function speakStageOfStep(step) {
+    if (step === null || step === undefined || step < 0) return 'first';
+    if (step === 0) return 'first';
+    if (step === 1) return 'd1';
+    if (step === 2) return 'd3';
+    if (step === 3) return 'd7';
+    if (step === 4) return 'd14';
+    return 'd30';
+  }
+
+  function speakSupported() {
+    try {
+      return typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    } catch (e) { return false; }
+  }
+
+  /* 학원 연결 URL 에 speak=1 이 있으면 말하기 필수(웹앱·시트가 없으면 기본 꺼짐). */
+  function speakRequired() {
+    try {
+      if (typeof academy !== 'undefined' && academy && academy.url) {
+        return /[?&]speak=1(?:&|$)/.test(String(academy.url));
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  /* ── 기록 저장 ─────────────────────────────────── */
+
+  function speakLoad() {
+    var saved = STORE.get(SPEAK_KEY, null);
+    speakLog = [];
+    if (Object.prototype.toString.call(saved) === '[object Array]') {
+      for (var i = 0; i < saved.length; i++) {
+        var e = saved[i];
+        if (e && typeof e === 'object' && typeof e.word === 'string') speakLog.push(e);
+      }
+    }
+    if (speakLog.length > SPEAK_MAX) speakLog = speakLog.slice(speakLog.length - SPEAK_MAX);
+  }
+
+  function speakSave() {
+    if (speakLog.length > SPEAK_MAX) speakLog = speakLog.slice(speakLog.length - SPEAK_MAX);
+    STORE.set(SPEAK_KEY, speakLog);
+  }
+
+  function speakAdd(entry) {
+    if (!entry || !entry.word) return null;
+    var rec = {
+      at: entry.at || (new Date()).toISOString(),
+      stage: entry.stage || 'first',
+      word: String(entry.word),
+      target: String(entry.target || ''),
+      transcript: String(entry.transcript || ''),
+      matched: entry.matched === true,
+      attempts: (typeof entry.attempts === 'number' && entry.attempts > 0) ? entry.attempts : 1
+    };
+    if (entry.self === true) rec.self = true;
+    speakLog.push(rec);
+    speakSave();
+    return rec;
+  }
+
+  /* ── 판정 ─────────────────────────────────────── */
+
+  function speakWords(s) {
+    return String(s === null || s === undefined ? '' : s).toLowerCase()
+      .replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(function (x) { return !!x; });
+  }
+
+  function speakJudge(target, transcript, word) {
+    var t = speakWords(target), said = speakWords(transcript);
+    var hit = 0, ratio = 0, hasWord = false;
+    if (t.length && said.length) {
+      var pool = {};
+      for (var i = 0; i < said.length; i++) pool[said[i]] = (pool[said[i]] || 0) + 1;
+      for (var j = 0; j < t.length; j++) {
+        if (pool[t[j]]) { hit += 1; pool[t[j]] -= 1; }
+      }
+      ratio = hit / t.length;
+      var w = speakWords(word);
+      hasWord = !w.length;
+      for (var k = 0; k < w.length && !hasWord; k++) {
+        if (said.indexOf(w[k]) >= 0) hasWord = true;
+      }
+    }
+    return { matched: !!(t.length && said.length && ratio >= SPEAK_PASS_RATIO && hasWord), ratio: ratio, hasWord: hasWord };
+  }
+
+  /* ── 화면 ─────────────────────────────────────── */
+
+  function speakCtaHTML(stage, w, target, ready) {
+    if (!w) return '';
+    var id = w.id || w.word;
+    var done = !!speakSentIds[id];
+    return '<button class="speak-cta' + (ready ? ' on' : '') + (done ? ' done' : '') + '" id="speak-cta" ' +
+      'data-action="open-speak" data-stage="' + esc(stage) + '" data-word="' + esc(id) + '">' +
+      '<span class="sp-mic" aria-hidden="true">' + SVG_MIC + '</span>' +
+      '<span class="sp-txt"><b>' + (done ? '말해 봤어요' : '말해 보기') + '</b>' +
+      '<span>' + (done ? '다시 해도 좋아요' : (speakSupported() ? '예문을 소리 내어 읽어 보세요' : '직접 말하고 체크할 수 있어요')) + '</span></span>' +
+      (speakRequired() ? '<span class="sp-req">학원 확인</span>' : '<i class="sp-go" aria-hidden="true">›</i>') +
+      '</button>';
+  }
+
+  function speakRevealCta() {
+    var el = document.getElementById('speak-cta');
+    if (el && el.classList && el.classList.add) el.classList.add('on');
+  }
+
+  function speakSheetHTML() {
+    var S = speakState;
+    if (!S) return '';
+    var w = WORD_MAP[S.id] || null;
+    var head = '<p class="sheet-sub">' + esc(speakStageKo(S.stage)) + ' · 목표 문장을 소리 내어 읽어 보세요.' +
+      (speakRequired() ? '<br><b class="sp-req-line">이 학원은 말하기를 확인합니다.</b>' : '') + '</p>';
+    var target = '<div class="sp-target"><p class="sp-word">' + esc(S.word) + '</p>' +
+      '<p class="sp-sentence">' + esc(S.target) + '</p></div>';
+
+    if (S.phase === 'listen') {
+      return head + target +
+        '<div class="sp-listen"><span class="sp-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' +
+        '<p class="sp-listen-t">듣고 있어요…</p>' +
+        '<p class="sp-heard">' + (S.transcript ? esc(S.transcript) : '마이크에 대고 읽어 주세요') + '</p></div>' +
+        '<button class="btn ghost" data-action="speak-stop">그만 듣기</button>' +
+        '<p class="sheet-note">' + SPEAK_MIN_MS / 1000 + '초 이상 읽으면 확인해요. 15초가 지나면 스스로 멈춰요.</p>';
+    }
+
+    if (S.phase === 'done') {
+      var ok = S.matched === true;
+      var body = '<div class="sp-result ' + (ok ? 'ok' : 'bad') + '">' +
+        '<p class="sp-verdict">' + (ok ? '✓ 말했어요' : '✕ 다시 해 볼까요') + '</p>' +
+        '<p class="sp-heard">' + (S.transcript ? '“' + esc(S.transcript) + '”' : (S.self ? '직접 말하고 체크했어요' : '음성을 듣지 못했어요')) + '</p>' +
+        (S.ratio !== undefined && !S.self ? '<p class="sp-ratio">문장 일치 ' + Math.round(S.ratio * 100) + '%</p>' : '') +
+        '</div>';
+      var acts = '<div class="sp-acts">' +
+        '<button class="btn primary" data-action="speak-close">' + (ok ? '확인' : '닫기') + '</button>' +
+        (ok ? '' : '<button class="btn ghost" data-action="speak-again">다시 말하기</button>' +
+          '<button class="btn ghost" data-action="speak-self">직접 말하고 체크</button>') +
+        (!speakRequired() || ok ? '' : '') + '</div>' +
+        (speakRequired() && !ok ? '<p class="sheet-note">말하기를 확인하면 다음으로 넘어갈 수 있어요. 인식이 안 되면 「직접 말하고 체크」를 눌러 주세요.</p>' : '');
+      return head + target + body + acts;
+    }
+
+    /* idle */
+    var main = speakSupported()
+      ? '<button class="btn primary" data-action="speak-start">' + SVG_MIC + ' 말하기 시작</button>' +
+        '<button class="btn ghost" data-action="speak-self">직접 말하고 체크</button>'
+      : '<p class="sp-note">이 브라우저에서는 음성 인식을 지원하지 않아요. 소리 내어 읽은 뒤 「직접 말하고 체크」를 눌러 주세요.</p>' +
+        '<button class="btn primary" data-action="speak-self">직접 말하고 체크</button>';
+    return head + target + '<div class="sp-acts">' + main + '</div>' +
+      (speakRequired() ? '' : '<button class="btn ghost sp-skip" data-action="speak-skip">건너뛰기</button>') +
+      '<p class="sheet-note">' + (speakSupported()
+        ? '마이크는 「말하기 시작」을 누르면 켜져요. 인식은 인터넷이 필요하고, 실패해도 학습은 그대로 이어져요.'
+        : '읽고 난 뒤 직접 체크하면 같은 기록이 남아요.') + '</p>';
+  }
+
+  function speakRender() {
+    document.getElementById('sheet-title').textContent = '말해 보기';
+    document.getElementById('sheet-body').innerHTML = speakSheetHTML();
+  }
+
+  function openSpeak(stage, id) {
+    var w = WORD_MAP[id];
+    if (!w) return false;
+    var target = w.example || w.word;
+    speakState = {
+      stage: stage || 'first', id: id, word: w.word, target: target,
+      phase: 'idle', transcript: '', attempts: 0, matched: null, self: false
+    };
+    sheetMode = 'speak';
+    speakRender();
+    showSheet();
+    return true;
+  }
+
+  function speakStopRec() {
+    var rec = speakRec;
+    speakRec = null;
+    try { if (rec && rec.stop) rec.stop(); } catch (e) {}
+  }
+
+  function speakCancelTimer() {
+    if (speakState && speakState.timer) { clearTimeout(speakState.timer); speakState.timer = null; }
+  }
+
+  function speakStart() {
+    var S = speakState;
+    if (!S) return false;
+    if (!speakSupported()) { return speakSelfCheck(); }
+    speakCancelTimer();
+    speakStopRec();
+    S.attempts += 1;
+    S.transcript = '';
+    S.phase = 'listen';
+    S.err = '';
+    S.startAt = speakNow();
+    var Rec = null;
+    try { Rec = window.SpeechRecognition || window.webkitSpeechRecognition; } catch (e) { Rec = null; }
+    if (!Rec) { S.phase = 'idle'; return speakSelfCheck(); }
+    var text = '';
+    var rec = new Rec();
+    rec.lang = 'en-US';               /* 목표 문장은 영어 — 영어 발화로 인식한다 */
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    speakRec = rec;
+    rec.onresult = function (ev) {
+      var t = '';
+      try {
+        for (var i = 0; i < ev.results.length; i++) t += (ev.results[i][0].transcript || '') + ' ';
+      } catch (e) {}
+      text = t.replace(/\s+/g, ' ').trim();
+      if (speakState === S) { S.transcript = text; speakRender(); }
+    };
+    rec.onerror = function (ev) {
+      S.err = (ev && ev.error) ? String(ev.error) : 'error';
+    };
+    rec.onend = function () {
+      if (speakRec === rec) speakRec = null;
+      speakCancelTimer();
+      if (speakState !== S || S.phase !== 'listen') return;
+      var ms = speakNow() - (S.startAt || 0);
+      speakFinish(text, ms);
+    };
+    try {
+      rec.start();
+    } catch (e2) {
+      speakRec = null;
+      S.phase = 'idle';
+      speakRender();
+      toast('마이크를 켤 수 없어요. 직접 말하고 체크해 주세요.');
+      return false;
+    }
+    S.timer = setTimeout(function () { try { if (speakRec && speakRec.stop) speakRec.stop(); } catch (e) {} }, SPEAK_LISTEN_MAX);
+    speakRender();
+    return true;
+  }
+
+  function speakStop() {
+    if (!speakState) return;
+    speakCancelTimer();
+    speakStopRec();
+    if (speakState.phase === 'listen') {
+      speakState.phase = 'idle';
+      speakRender();
+    }
+  }
+
+  function speakFinish(text, ms) {
+    var S = speakState;
+    if (!S) return false;
+    var verdict = speakJudge(S.target, text, S.word);
+    var ok = verdict.matched && (ms >= SPEAK_MIN_MS);
+    S.transcript = text;
+    S.ratio = verdict.ratio;
+    S.ms = ms;
+    S.matched = ok;
+    S.self = false;
+    S.phase = 'done';
+    speakAdd({ stage: S.stage, word: S.word, target: S.target, transcript: text, matched: ok, attempts: S.attempts || 1 });
+    if (ok) speakMarkDone(S.id);
+    speakRender();
+    return ok;
+  }
+
+  function speakSelfCheck() {
+    var S = speakState;
+    if (!S) return false;
+    speakCancelTimer();
+    speakStopRec();
+    S.attempts = (S.attempts || 0) + 1;
+    S.self = true;
+    S.matched = true;
+    S.ratio = undefined;
+    S.ms = 0;
+    S.phase = 'done';
+    speakAdd({ stage: S.stage, word: S.word, target: S.target, transcript: '', matched: true, attempts: S.attempts, self: true });
+    speakMarkDone(S.id);
+    speakRender();
+    return true;
+  }
+
+  function speakMarkDone(id) {
+    if (id) speakSentIds[id] = 1;
+  }
+
+  function speakCloseSheet() {
+    speakCancelTimer();
+    speakStopRec();
+    var S = speakState;
+    speakState = null;
+    closeSheet();
+    if (S && session && session.phase === 'recall' && session.checked) {
+      /* 정답 공개 화면이면 말해 보기 버튼 상태만 갱신한다(진도 저장은 이미 끝났다). */
+      renderLearn();
+      armAutoNext(session.result === 'wrong');
+    }
+  }
+
+  /* 이 단어의 말해 보기를 아직 하지 않았고 학원이 필수로 켰는지 */
+  function speakGateBlocked() {
+    if (!speakRequired()) return false;
+    if (!session || session.phase !== 'recall' || !session.checked) return false;
+    var id = session.recallQueue ? session.recallQueue[session.recallIndex] : '';
+    if (!id) return false;
+    return !speakSentIds[id];
+  }
+
+  /* ── 오늘 단어 말해 보기 목록(세션 완료 화면 · 3일차) ── */
+  function speakListHTML(ids) {
+    if (!ids || !ids.length) return '';
+    var html = '<section class="card sp-list"><div class="sp-list-head">' +
+      '<span class="sp-list-t">말해 보기 · 오늘 단어</span>' +
+      '<span class="sp-list-n">' + ids.length + '개</span></div>' +
+      '<p class="sp-list-sub">한 단어씩 소리 내어 읽어 보세요. 건너뛰어도 학습 기록은 그대로예요.</p><div class="sp-list-rows">';
+    for (var i = 0; i < ids.length && i < 12; i++) {
+      var w = WORD_MAP[ids[i]];
+      if (!w) continue;
+      var done = !!speakSentIds[w.id];
+      html += '<button class="sp-row' + (done ? ' done' : '') + '" data-action="open-speak" data-stage="' +
+        esc(session && session.lastStage ? session.lastStage : 'first') + '" data-word="' + esc(w.id) + '">' +
+        '<span class="sp-row-w">' + esc(w.word) + '</span>' +
+        '<span class="sp-row-m">' + esc(w.meaning) + '</span>' +
+        '<span class="sp-row-b">' + (done ? '✓' : '말하기') + '</span></button>';
+    }
+    html += '</div>';
+    if (ids.length > 12) html += '<p class="sp-list-more">외 ' + (ids.length - 12) + '개는 단어장에서 말해 볼 수 있어요.</p>';
+    return html + '</section>';
+  }
+
+  /* ── 설정: 말하기 기록 ────────────────────────── */
+
+  function speakLogSummary() {
+    var total = speakLog.length, pass = 0, self = 0;
+    var by = {};
+    for (var i = 0; i < speakLog.length; i++) {
+      var e = speakLog[i];
+      if (e.matched) pass += 1;
+      if (e.self) self += 1;
+      var k = e.stage || 'first';
+      if (!by[k]) by[k] = { n: 0, p: 0 };
+      by[k].n += 1;
+      if (e.matched) by[k].p += 1;
+    }
+    return { total: total, pass: pass, self: self, by: by };
+  }
+
+
+  var SVG_MIC = '<svg class="ico-px" viewBox="0 0 12 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="4" y="1" width="4" height="6"/><rect x="3" y="7" width="6" height="1"/>' +
+    '<rect x="5" y="8" width="2" height="2"/><rect x="4" y="10" width="4" height="1"/></svg>';
+
+  /* 이번 세션에서 말해 볼 단어 — 틀린 단어 먼저, 그다음 세션 단어 */
+  function speakSessionIds() {
+    var out = [], seen = {};
+    function add(id) {
+      if (!id || seen[id] || !WORD_MAP[id]) return;
+      seen[id] = 1;
+      out.push(id);
+    }
+    if (!session) return out;
+    var wrong = (Object.prototype.toString.call(session.wrongIds) === '[object Array]') ? session.wrongIds : [];
+    for (var i = 0; i < wrong.length; i++) add(wrong[i]);
+    var q = (Object.prototype.toString.call(session.queue) === '[object Array]') ? session.queue : [];
+    for (var j = 0; j < q.length; j++) add(q[j]);
+    return out;
+  }
+
+  /* 진도 백업 코드용 — [시각, 단계, 단어, 목표, 인식문장, 통과, 시도, 직접체크] */
+  function speakLogForCode() {
+    var out = [];
+    for (var i = 0; i < speakLog.length; i++) {
+      var e = speakLog[i];
+      if (!e || !e.word) continue;
+      out.push([String(e.at || ''), String(e.stage || ''), String(e.word || ''), String(e.target || ''),
+        String(e.transcript || ''), e.matched ? 1 : 0, e.attempts || 1, e.self ? 1 : 0]);
+    }
+    return out;
+  }
+
+  function bkSpeakEntry(rec) {
+    if (Object.prototype.toString.call(rec) !== '[object Array]') return null;
+    if (!rec[2]) return null;
+    var e = {
+      at: String(rec[0] || ''), stage: String(rec[1] || 'first'), word: String(rec[2]),
+      target: String(rec[3] || ''), transcript: String(rec[4] || ''),
+      matched: rec[5] === 1, attempts: (typeof rec[6] === 'number' && rec[6] > 0) ? rec[6] : 1
+    };
+    if (rec[7] === 1) e.self = true;
+    return e;
+  }
+
+  function speakLogRowHTML() {
+    var s = speakLogSummary();
+    return '<button class="setting-row bk-open" data-action="open-speak-log"><span>' + SVG_MIC + ' 말하기 기록</span>' +
+      '<b>' + (s.total ? numTxt(s.total) + '건 · ' + Math.round(s.pass / s.total * 100) + '%' : '아직 없음') + '</b></button>';
+  }
+
+  function speakLogSheetHTML() {
+    var s = speakLogSummary();
+    var html = '<p class="sheet-sub">말해 보기로 확인한 기록이에요. 오디오는 저장하지 않고, 인식된 문장만 남겨요.</p>';
+    html += '<div class="bk-info"><p class="bk-info-top">말하기 기록</p>' +
+      '<p class="bk-info-num">모두 <b>' + numTxt(s.total) + '건</b> · 통과 <b>' +
+      (s.total ? Math.round(s.pass / s.total * 100) : 0) + '%</b>' +
+      (s.self ? '<br>직접 체크 ' + numTxt(s.self) + '건(인식 미지원)' : '') + '</p>' +
+      '<p class="bk-info-meta">최근 ' + SPEAK_MAX + '건까지 이 기기에 저장해요</p></div>';
+    if (!s.total) {
+      html += '<p class="sheet-note">아직 기록이 없어요. 학습·복습 화면의 「말해 보기」로 문장을 읽으면 여기에 쌓여요.</p>';
+    } else {
+      var order = ['first', 'd1', 'd3', 'd7', 'd14', 'd30'];
+      html += '<p class="sheet-label">단계별 통과율</p><div class="sp-by">';
+      for (var i = 0; i < order.length; i++) {
+        var b = s.by[order[i]];
+        if (!b) continue;
+        html += '<span class="sp-by-i">' + speakStageKo(order[i]) + ' <b>' + b.p + '/' + b.n + '</b></span>';
+      }
+      html += '</div>';
+      html += '<p class="sheet-label">최근 기록</p><div class="sp-log">';
+      for (var j = speakLog.length - 1; j >= 0 && j >= speakLog.length - 30; j--) {
+        var e = speakLog[j];
+        var when = bkWhen(e.at).slice(5);
+        html += '<div class="sp-log-row' + (e.matched ? ' ok' : '') + '">' +
+          '<span class="sp-log-w">' + esc(e.word) + '</span>' +
+          '<span class="sp-log-s">' + speakStageKo(e.stage) + '</span>' +
+          '<span class="sp-log-t">' + esc(e.transcript || (e.self ? '직접 체크' : '—')) + '</span>' +
+          '<span class="sp-log-d">' + when + '</span></div>';
+      }
+      html += '</div>';
+    }
+    html += '<p class="sheet-note">이 기록은 학습 확인용이며, 학원 대시보드 연동을 켜면 선생님에게 보입니다. 보관 기간은 학원이 정하고 시트에서 지울 수 있어요.</p>';
+    html += '<div class="sp-acts"><button class="btn ghost" data-action="speak-log-csv">기록 내보내기(.csv)</button></div>';
+    return html;
+  }
+
+  function openSpeakLog() {
+    sheetMode = 'speaklog';
+    speakLoad();
+    document.getElementById('sheet-title').textContent = '말하기 기록';
+    document.getElementById('sheet-body').innerHTML = speakLogSheetHTML();
+    showSheet();
+  }
+
+  function speakCsv() {
+    var head = 'dateTime,stage,word,targetSentence,transcript,matched,attempts,self\n';
+    var rows = '';
+    for (var i = 0; i < speakLog.length; i++) {
+      var e = speakLog[i];
+      var cells = [e.at, speakStageKo(e.stage), e.word, e.target, e.transcript, e.matched ? '1' : '0', e.attempts || 1, e.self ? '1' : '0'];
+      for (var c = 0; c < cells.length; c++) {
+        var v = String(cells[c] === null || cells[c] === undefined ? '' : cells[c]).replace(/"/g, '""');
+        rows += (c ? ',' : '') + '"' + v + '"';
+      }
+      rows += '\n';
+    }
+    var csv = head + rows;
+    var name = 'riri-speak-' + todayKey() + '.csv';
+    try {
+      if (typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) throw new Error('no-blob');
+      var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1200);
+      toast('말하기 기록 ' + speakLog.length + '건을 내보내요.');
+    } catch (e2) {
+      toast('이 화면에서는 파일 내려받기를 지원하지 않아요.');
+    }
+    return csv;
+  }
+
   /* ═══════════════ 11. 탭 · 액션 ═══════════════ */
 
   function renderTab(name) {
@@ -10516,6 +11059,7 @@
     if (gameAction(name, el)) return;
     if (name === 'lt-start') { ltStart(); return; }
     if (name === 'lt-pick') { ltPick(Number(el.getAttribute('data-opt'))); return; }
+    if (name === 'lt-unknown') { ltPickUnknown(); return; }
     if (name === 'lt-skip-wait') { ltSkipWait(); return; }
     if (name === 'lt-apply') { ltApply(ltState ? ltState.decided : 'all', false); return; }
     if (name === 'lt-pick-level') { ltApply(ltState ? ltState.decided : 'all', true); return; }
@@ -10548,6 +11092,15 @@
     if (name === 'bk-restore') { bkRestore(); return; }
     if (name === 'bk-cancel-preview') { bkPreview = null; bkRestored = false; bkRerender(); return; }
     if (name === 'bk-undo') { bkUndo(); return; }
+    if (name === 'open-speak') { openSpeak(el.getAttribute('data-stage'), el.getAttribute('data-word')); return; }
+    if (name === 'speak-start') { speakStart(); return; }
+    if (name === 'speak-stop') { speakStop(); return; }
+    if (name === 'speak-again') { speakStart(); return; }
+    if (name === 'speak-self') { speakSelfCheck(); return; }
+    if (name === 'speak-skip') { speakCloseSheet(); return; }
+    if (name === 'speak-close') { speakCloseSheet(); return; }
+    if (name === 'open-speak-log') { openSpeakLog(); return; }
+    if (name === 'speak-log-csv') { speakCsv(); return; }
     if (name === 'start-today') { startTodaySession(); return; }
     if (name === 'start-new') { startNewSession(); return; }
     if (name === 'start-review') { startReviewSession(); return; }
@@ -10707,6 +11260,7 @@
     rebuildWords();
     progress = {};
     loadProgress();
+    speakLoad();
     session = loadSession();
     /* 마스터 레벨은 부팅 시 저장하지 않는다. 이미 도달한 레벨만 메모리에 표시한다. */
     syncMasterLevel(false);

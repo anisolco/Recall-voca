@@ -117,6 +117,63 @@
       </p>
     </section>
 
+
+    <!-- ── 말하기 기록 ─────────────────────────── -->
+    <section class="panel" id="speak">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>말하기 기록</h2>
+          <span class="count-chip" id="speak-count">0건</span>
+        </div>
+        <div class="panel-tools">
+          <label class="search">
+            <span aria-hidden="true">🔍</span>
+            <input id="speak-q" type="search" placeholder="학생·단어 검색" aria-label="말하기 기록 검색" autocomplete="off">
+          </label>
+          <select id="speak-stage" class="select" aria-label="단계">
+            <option value="all">모든 단계</option>
+            <option value="first">첫 학습</option>
+            <option value="d1">1일차</option>
+            <option value="d3">3일차</option>
+            <option value="d7">7일차</option>
+            <option value="d14">14일차</option>
+            <option value="d30">30일차</option>
+          </select>
+          <label class="date-field"><span>부터</span><input id="speak-from" type="date" class="input" aria-label="시작일"></label>
+          <label class="date-field"><span>까지</span><input id="speak-to" type="date" class="input" aria-label="끝일"></label>
+          <button class="btn small ghost" data-act="speak-csv">⬇ CSV</button>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="chips" id="speak-chips" role="group" aria-label="반 선택"></div>
+      </div>
+
+      <div class="kpis speak-kpis" id="speak-kpis" aria-label="말하기 요약"></div>
+
+      <div class="table-wrap">
+        <table class="stu-table speak-table" id="speak-table">
+          <thead>
+            <tr>
+              <th scope="col">날짜</th>
+              <th scope="col">학생</th>
+              <th scope="col">단계</th>
+              <th scope="col">단어</th>
+              <th scope="col">목표 문장</th>
+              <th scope="col">인식된 문장</th>
+              <th scope="col">통과</th>
+            </tr>
+          </thead>
+          <tbody id="speak-body"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="speak-empty" hidden>조건에 맞는 기록이 없어요.</p>
+      <p class="table-note" id="speak-note">
+        말해 보기는 <b>발음 점수가 아니라 「말했는지」</b>만 확인합니다(문장 일치 70% 이상 · 0.8초 이상 · 목표 단어 포함).
+        오디오는 저장하지 않고 인식된 문장만 남기며, 학원 연동을 켠 학생만 이 화면에 보입니다. 기록은 학원이 정한 기간만 보관하고 시트에서 지울 수 있어요.
+      </p>
+    </section>
+
     <!-- ── 단어장 · 시험지 ─────────────────────── -->
     <section class="panel" id="exam">
       <div class="panel-head">
@@ -255,6 +312,14 @@
         <span>1분마다 자동 새로고침</span><span class="switch"><i></i></span>
         <input type="checkbox" id="cfg-auto-input" checked hidden>
       </label>
+
+      <label class="switch-row inline" id="cfg-speak">
+        <span>말하기 필수 <em class="opt">기본 꺼짐</em></span><span class="switch"><i></i></span>
+        <input type="checkbox" id="cfg-speak-input" hidden>
+      </label>
+      <p class="hint">켜면 학생이 복습을 마칠 때 「말해 보기」를 한 번 해야 그 단어가 완료돼요(실패해도 재시도만, 1일차 리셋 규칙은 그대로).
+        학생 안내 문구의 학원 주소 끝에 <code>&amp;speak=1</code> 이 붙어 나가고, 학생이 그 주소를 다시 붙여넣어야 적용됩니다.
+        인식이 안 되는 기기(iOS Safari 등)에서는 「직접 말하고 체크」로 통과해 학습이 막히지 않아요.</p>
 
       <div class="conn-status" id="conn-status">아직 연동하지 않았어요.</div>
 
