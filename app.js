@@ -9377,7 +9377,7 @@
     html += '<button class="setting-row time-row" data-action="open-time" data-return="settings">' +
       '<span>' + SVG_BELL + ' 매일 <b>' + fmtTime12(reviewTime()) + '</b> 알림</span><b>변경</b></button>';
     html += '<p class="sheet-label">학원 · 선생님</p>';
-    html += '<button class="setting-row" data-action="open-academy">' +
+    html += '<button class="setting-row" style="width:100%;" data-action="open-academy">' +
       '<span>🏫 학원·선생님 연동</span><b>' + (academyLinked() ? '연동됨' : '설정') + '</b></button>';
     html += '<p class="sheet-label">발음</p>';
     html += '<button class="setting-row" data-action="toggle-auto" aria-pressed="' + (settings.autoSpeak ? 'true' : 'false') + '">' +
