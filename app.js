@@ -1295,7 +1295,7 @@
   }
 
   /* 무료 체험에서 쓸 수 있는 레벨: 레벨 테스트로 진단된 내 레벨. 진단 전에는 기초.
-     숙어·필수(레벨 6·7)는 20문제 진단 대상이 아니므로 무료 체험 레벨로 쓰지 않는다. */
+     숙어·필수(레벨 6·7)는 24문제 진단 대상이 아니므로 무료 체험 레벨로 쓰지 않는다. */
   function isTrialLevel(key) {
     return !!key && !!LEVEL_MAP[key] && key !== 'idiom' && key !== 'essential' && key !== 'hard';
   }
@@ -1438,7 +1438,7 @@
   var TARGET_OPTIONS = [10, 20, 30, 50];
   var TARGET_MIN = 5, TARGET_MAX = 100;  /* 직접 입력할 수 있는 하루 목표 범위 */
   var DEFAULT_SETTINGS = { selectedLevel:'all', dailyTarget:20, reviewNotifyTime:'09:00', autoSpeak:true, premium_status:false,
-    levelTested:false, levelTestScore:null, levelTestLevel:'', levelTestDate:'', levelTestPer:null,
+    levelTested:false, levelTestScore:null, levelTestLevel:'', levelTestDate:'', levelTestPer:null, levelTestSize:0,
     unlockedMasterLevel:1, equippedCharId:'', introSeen:false, sfx:true };
 
   var STORE = {
@@ -1471,6 +1471,7 @@
       levelTestLevel: '',
       levelTestDate: '',
       levelTestPer: null,
+      levelTestSize: 0,
       unlockedMasterLevel: 1,
       equippedCharId: '',
       introSeen: false,
@@ -1501,6 +1502,8 @@
       if (typeof saved.levelTestLevel === 'string') settings.levelTestLevel = saved.levelTestLevel;
       if (typeof saved.levelTestDate === 'string') settings.levelTestDate = saved.levelTestDate;
       if (Object.prototype.toString.call(saved.levelTestPer) === '[object Array]') settings.levelTestPer = saved.levelTestPer.slice();
+      /* 진단 만점(문항 수) — 없던 저장값(문항 20개 시절 기록)은 0으로 두고 화면에서 20으로 보여 준다. */
+      if (typeof saved.levelTestSize === 'number' && saved.levelTestSize > 0) settings.levelTestSize = saved.levelTestSize;
       /* 30일 마스터 레벨 해금 · 대표 캐릭터 (저장값이 있을 때만 읽는다) */
       if (typeof saved.unlockedMasterLevel === 'number' && saved.unlockedMasterLevel >= 1) {
         settings.unlockedMasterLevel = Math.round(saved.unlockedMasterLevel);
@@ -1540,9 +1543,12 @@
 
   /* ═══════════════ 2-e. 단어 레벨 테스트(진단) ═══════════════ */
 
-  var LT_PER_LEVEL = 4;
-  var LT_LEVEL_COUNT = 5;                       /* 진단은 기초~심화 5레벨만 (숙어 레벨 제외) */
-  var LT_SIZE = LT_PER_LEVEL * LT_LEVEL_COUNT;  /* 5레벨 × 4문제 = 20문제 */
+  /* 레벨별 문항 수. 고급(Advanced)·심화(Expert)는 6문제씩 두어 상위 레벨 판정이 흔들리지 않게 한다. */
+  var LT_PER_LEVEL_BY = [4, 4, 4, 6, 6];        /* 기초 4 · 초급 4 · 중급 4 · 고급 6 · 심화 6 */
+  var LT_LEVEL_COUNT = LT_PER_LEVEL_BY.length;  /* 진단은 기초~심화 5레벨만 (숙어 레벨 제외) */
+  var LT_SIZE = 0;                              /* 총 문항 수 = 4+4+4+6+6 = 24 */
+  for (var ltSi = 0; ltSi < LT_PER_LEVEL_BY.length; ltSi++) LT_SIZE += LT_PER_LEVEL_BY[ltSi];
+  var LT_SIZE_LEGACY = 20;                      /* 문항을 늘리기 전 진단 기록의 만점 (저장값에 크기가 없을 때) */
   var LT_FEEDBACK_MS = 560;                     /* 정답/오답 표시 후 자동 진행 */
   var ltState = null;                           /* 진행 중인 진단은 메모리에만 둔다 */
   var ltTimer = null;
@@ -1562,7 +1568,7 @@
       .replace(/\s+/g, '').replace(/[,./·ㆍ]/g, '');
   }
 
-  /* 기초 → 심화 순으로 각 레벨 4문제씩, 총 20문제 */
+  /* 기초 → 심화 순으로 레벨별 문항 수(4·4·4·6·6)만큼, 총 24문제 */
   function ltBuildQuestions() {
     var qs = [];
     for (var li = 0; li < LT_LEVEL_COUNT; li++) {
@@ -1571,7 +1577,7 @@
         if (ALL_WORDS[i].level === LEVELS[li].key && !ALL_WORDS[i].custom) pool.push(ALL_WORDS[i].id);
       }
       var pick = ltShuffle(pool);
-      for (var k = 0; k < LT_PER_LEVEL && k < pick.length; k++) {
+      for (var k = 0; k < LT_PER_LEVEL_BY[li] && k < pick.length; k++) {
         qs.push({ id: pick[k], level: LEVELS[li].key });
       }
     }
@@ -1602,14 +1608,15 @@
     return ltShuffle(out);
   }
 
-  /* 20점 만점 → 시작 레벨. 상위 레벨 4문제를 모두 맞히면 한 단계 위로 올린다. */
+  /* 총점(24점 만점) → 시작 레벨. 레벨별 문항 수의 누적(4·8·12·18·24)으로 구간을 잡고,
+     바로 위 레벨 문항을 모두 맞히면 한 단계 위로 올린다. */
   function ltLevelOfScore(score, per) {
-    var band = 4;
-    if (score <= 4) band = 0;
-    else if (score <= 8) band = 1;
-    else if (score <= 12) band = 2;
-    else if (score <= 16) band = 3;
-    if (band >= 1 && band < 4 && per && per[band + 1] >= LT_PER_LEVEL) band += 1;
+    var band = LT_LEVEL_COUNT - 1, cum = 0;
+    for (var i = 0; i < LT_LEVEL_COUNT; i++) {
+      cum += LT_PER_LEVEL_BY[i];
+      if (score <= cum) { band = i; break; }
+    }
+    if (band >= 1 && band < LT_LEVEL_COUNT - 1 && per && per[band + 1] >= LT_PER_LEVEL_BY[band + 1]) band += 1;
     return LEVELS[band].key;
   }
 
@@ -1708,6 +1715,7 @@
     if (ltState) {
       settings.levelTestScore = ltState.correct;
       settings.levelTestPer = ltState.per.slice();
+      settings.levelTestSize = LT_SIZE;
     }
     settings.levelTestLevel = key;
     settings.levelTestDate = todayKey();
@@ -1780,15 +1788,15 @@
       '<div class="lt-mascot">' + MASCOT_ART +
         '<span class="hs a">' + SVG_SPARK + '</span><span class="hs b">' + SVG_SPARK + '</span>' +
       '</div>' +
-      '<span class="lt-kicker">' + SVG_HEART + '실버 하트의 20문제 진단</span>' +
+      '<span class="lt-kicker">' + SVG_HEART + '실버 하트의 ' + LT_SIZE + '문제 진단</span>' +
       '<h1 class="lt-title">단어 레벨<br><b>테스트</b></h1>' +
       '<p class="lt-sub">' + (tested
         ? (cur
-            ? '지금은 ' + cur.en + ' · ' + cur.ko + ', ' + cur.grade + ' 수준으로 학습 중이에요.<br>20문제로 내 단어 수준을 다시 진단해 볼까요?'
-            : '지금은 전체 레벨로 학습 중이에요.<br>20문제로 내 단어 수준을 다시 진단해 볼까요?')
-        : '총 20문제로 내 단어 수준을 진단하고,<br>기초→심화 중 딱 맞는 레벨에서 시작해요.') + '</p>' +
+            ? '지금은 ' + cur.en + ' · ' + cur.ko + ', ' + cur.grade + ' 수준으로 학습 중이에요.<br>' + LT_SIZE + '문제로 내 단어 수준을 다시 진단해 볼까요?'
+            : '지금은 전체 레벨로 학습 중이에요.<br>' + LT_SIZE + '문제로 내 단어 수준을 다시 진단해 볼까요?')
+        : '총 ' + LT_SIZE + '문제로 내 단어 수준을 진단하고,<br>기초→심화 중 딱 맞는 레벨에서 시작해요.') + '</p>' +
       '<div class="lt-levels">' + ltLevelPills() + '</div>' +
-      '<div class="lt-meta"><span><b>20</b>문제</span><span>5단계</span><span>약 <b>1</b>분</span></div>' +
+      '<div class="lt-meta"><span><b>' + LT_SIZE + '</b>문제</span><span>' + LT_LEVEL_COUNT + '단계</span><span>약 <b>1</b>분</span></div>' +
       '<div class="lt-actions">' +
         '<button class="btn primary" data-action="lt-start">레벨 테스트 시작하기</button>' +
         (tested
@@ -1823,7 +1831,8 @@
         '<span class="badge">' + lv.en + '</span></span>' +
         '<span class="count">' + (ltState.index + 1) + ' / ' + LT_SIZE + '</span></div>' +
       '<div class="headword lt-word">' + sylWordHTML(w.word) + '</div>' +
-      '<div class="lt-under"><span class="phon">/' + esc(w.pronunciation) + '/ · ' + esc(w.pos) + '</span>' +
+      /* 진단 문항에는 품사를 쓰지 않는다 — 발음기호만 두어 뜻을 유추할 힌트를 줄인다. */
+      '<div class="lt-under"><span class="phon">/' + esc(w.pronunciation) + '/</span>' +
         speakBtn(w.word, '발음 듣기') + '</div>' +
       '<p class="lt-q-label">뜻으로 알맞은 것을 고르세요</p>' +
       '<div class="opts lt-opts">';
@@ -1873,8 +1882,8 @@
     for (var i = 0; i < LT_LEVEL_COUNT; i++) {
       bars += '<div class="lt-bar' + (per[i] ? ' hit' : '') + '">' +
         '<span class="lt-bar-name">' + LEVELS[i].en + '</span><span class="lt-bar-cells">';
-      for (var k = 0; k < LT_PER_LEVEL; k++) bars += '<i class="' + (k < per[i] ? 'on' : '') + '"></i>';
-      bars += '</span><span class="lt-bar-num">' + per[i] + '/' + LT_PER_LEVEL + '</span></div>';
+      for (var k = 0; k < LT_PER_LEVEL_BY[i]; k++) bars += '<i class="' + (k < per[i] ? 'on' : '') + '"></i>';
+      bars += '</span><span class="lt-bar-num">' + per[i] + '/' + LT_PER_LEVEL_BY[i] + '</span></div>';
     }
     var html = '';
     html += '<section class="lt-card lt-result">' +
@@ -1919,6 +1928,12 @@
     try { window.scrollTo(0, 0); } catch (e) {}
   }
 
+  /* 진단 점수의 만점 — 문항을 늘리기 전(20문항)에 본 기록은 그때 만점으로 보여 준다. */
+  function ltScoreMax() {
+    var n = settings ? settings.levelTestSize : null;
+    return (typeof n === 'number' && n > 0) ? n : LT_SIZE_LEGACY;
+  }
+
   function ltRecheckHTML() {
     var tested = settings.levelTested === true;
     var lv = LEVEL_MAP[settings.selectedLevel] || null;
@@ -1927,12 +1942,12 @@
     var txt;
     if (lv) {
       txt = '내 레벨 <b>' + lv.ko + '</b>' +
-        (score === null ? '' : ' · 진단 <b>' + score + ' / ' + LT_SIZE + '</b>') +
+        (score === null ? '' : ' · 진단 <b>' + score + ' / ' + ltScoreMax() + '</b>') +
         ' · 다시 진단하기';
     } else if (tested) {
       txt = '전체 레벨로 학습 중 · <b>레벨 테스트 보기</b>';
     } else {
-      txt = '<b>20문제로 내 레벨 진단하기</b>';
+      txt = '<b>' + LT_SIZE + '문제로 내 레벨 진단하기</b>';
     }
     return '<button class="lt-recheck" data-action="lt-retake">' +
       '<span class="lt-recheck-lv' + (lv ? '' : ' none') + '">' + label +
@@ -1944,7 +1959,7 @@
 
   /* ═══════════════ 2-f. 학습 원리 (첫 실행 인트로) ═══════════════ */
 
-  /* 처음 켠 사용자에게는 20문제 레벨 테스트보다 먼저 에빙하우스 망각곡선과 이 앱의 복습 방식을
+  /* 처음 켠 사용자에게는 24문제 레벨 테스트보다 먼저 에빙하우스 망각곡선과 이 앱의 복습 방식을
      설명한다. 부팅만으로는 아무것도 저장하지 않고, 시작 버튼을 눌렀을 때만 introSeen을 남긴다. */
   var guideFrom = 'boot';
 
@@ -1993,7 +2008,7 @@
       (isPro()
         ? (tested
           ? '이 화면은 홈의 <b>학습 원리 · 사용법</b>와 설정에서 언제든 다시 볼 수 있어요.'
-          : '레벨 테스트는 20문제예요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.')
+          : '레벨 테스트는 ' + LT_SIZE + '문제예요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.')
         : '지금은 <b>' + freeLevelKo() + ' ' + FREE_WORD_LIMIT + '단어 무료 체험</b>이에요. 이 화면은 홈의 <b>학습 원리 · 사용법</b>에서 다시 볼 수 있어요.') +
       '</p>';
     html += '</div>';
@@ -11278,7 +11293,7 @@
     renderList();
     renderStats();
     setTab('home');
-    /* 처음 켠 사용자에게는 20문제 레벨 테스트보다 먼저 학습 원리(에빙하우스) 화면을 보여 준다.
+    /* 처음 켠 사용자에게는 24문제 레벨 테스트보다 먼저 학습 원리(에빙하우스) 화면을 보여 준다.
        이때는 아무것도 저장하지 않는다(버튼을 눌렀을 때만 introSeen을 남긴다). */
     syncProChip();
     watchLicenseExpiry();
