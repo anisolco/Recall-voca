@@ -1553,6 +1553,7 @@
   var ltState = null;                           /* 진행 중인 진단은 메모리에만 둔다 */
   var ltTimer = null;
   var ltReturnTab = 'home';
+  var lastLtCardKey = '';                       /* 진단 화면에 마지막으로 그린 문항의 키 */
 
   function ltShuffle(arr) {
     var a = arr.slice();
@@ -1909,7 +1910,13 @@
   function renderLevelTest() {
     var view = document.getElementById('view-leveltest');
     if (!view) return;
-    if (!ltState) { view.innerHTML = ''; return; }
+    if (!ltState) { lastLtCardKey = ''; view.innerHTML = ''; return; }
+    /* 문항이 바뀌면 지난 문항의 발음 낭독을 끊는다(같은 문항의 피드백 화면은 그대로). */
+    var ltKey = ltState.phase + '|' + ltState.index + '|' + ((ltState.qs[ltState.index] && ltState.qs[ltState.index].id) || '');
+    if (ltKey !== lastLtCardKey) {
+      lastLtCardKey = ltKey;
+      stopSpeech();
+    }
     var html = '';
     if (ltState.phase === 'intro') html = ltIntroHTML();
     else if (ltState.phase === 'result') html = ltResultHTML();
@@ -3273,14 +3280,19 @@
   var sessionSeq = 0;
   var autoSpeakReady = false;    /* 첫 렌더(부팅)에는 읽지 않고 기준만 잡는다 */
   var lastSpokenKey = '';
+  var lastLearnCardKey = '';     /* 학습 화면에 마지막으로 그린 카드의 키 */
 
+  /* 지금 화면에 보이는 카드(단어·문제)의 정체성.
+     자동재생 1회 판단과 「카드가 바뀌면 지난 낭독을 끊는다」 판단에 함께 쓴다.
+     인덱스만 쓰면 아는 단어를 건너뛰어 같은 인덱스에 다른 단어가 들어와도 키가 그대로라
+     지난 단어의 반복 낭독이 이어진다 — 그래서 단어 id까지 넣는다. */
   function autoSpeakKey() {
     if (!session) return '';
     var sid = session.sid || 'r';
-    if (session.phase === 'learn') return sid + '|learn|' + session.learnIndex;
+    if (session.phase === 'learn') return sid + '|learn|' + session.learnIndex + '|' + (session.queue[session.learnIndex] || '');
     if (session.phase === 'recall') {
       /* 문제 화면(q)과 정답 공개 화면(r)을 다른 키로 두어, 공개될 때 한 번만 읽는다. */
-      return sid + '|recall|' + session.recallIndex + (session.checked ? '|r' : '|q');
+      return sid + '|recall|' + session.recallIndex + '|' + (session.recallQueue[session.recallIndex] || '') + (session.checked ? '|r' : '|q');
     }
     return sid + '|' + session.phase;
   }
@@ -3793,6 +3805,7 @@
   var listLimit = LIST_PAGE;
   function resetListLimit() { listLimit = LIST_PAGE; }
   var sheetMode = null;
+  var lastDetailId = '';                        /* 단어 정보 시트에 마지막으로 띄운 단어 */
   var session = null;
   var toastTimer = null;
 
@@ -4853,6 +4866,13 @@
 
   function renderLearn() {
     var view = document.getElementById('view-learn');
+    /* 카드가 바뀌면(다음 단어·아는 단어 건너뛰기·테스트 전환·세션 종료) 지난 카드의
+       발음 3회·예문 2회 반복과 낭독을 화면을 갈아 끼우기 전에 즉시 끊는다. */
+    var cardKey = autoSpeakKey();
+    if (cardKey !== lastLearnCardKey) {
+      lastLearnCardKey = cardKey;
+      stopSpeech();
+    }
     if (!session) { ttStop(); view.innerHTML = idleHTML(); autoSpeakAfterRender(); return; }
     if (session.phase === 'done') trackEvent('vocab-session-done', session.sid);
     else trackEvent('vocab-learn-start', session.sid);
@@ -6121,6 +6141,8 @@
     if (!w) return;
     var prev = progress[id];
     if (prev && prev.skipped !== true) { toast('이미 학습한 단어예요. 학습 기록이 있는 단어는 건너뛸 수 없어요.'); return; }
+    /* 같은 인덱스에 다음 단어가 들어오므로 렌더 키만으로는 늦다 — 누르는 즉시 지난 단어 낭독을 끊는다. */
+    stopSpeech();
     progress[id] = { skipped: true, skippedAt: todayKey() };
     STORE.set('rv_p_' + id, progress[id]);
     session.skippedCount = (session.skippedCount || 0) + 1;
@@ -9496,6 +9518,11 @@
   function openDetail(id) {
     var w = WORD_MAP[id];
     if (!w) return;
+    /* 다른 단어의 정보를 여는 것이면 앞 단어의 발음을 끊는다. */
+    if (lastDetailId !== id) {
+      lastDetailId = id;
+      stopSpeech();
+    }
     var p = progress[id] || null;
     var key = bucketKeyOf(p);
     var bLabel = key === 'none' ? '미학습' : (key === 'skipped' ? '건너뜀' : BUCKET_MAP[key].label);
