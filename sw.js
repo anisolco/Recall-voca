@@ -69,7 +69,6 @@ self.addEventListener('fetch', event => {
   }
 
   /* 나머지 파일은 캐시 우선(빠른 로딩), 없으면 받아서 저장. */
-  /* 나머지 파일은 캐시 우선(빠른 로딩), 없으면 받아서 저장. */
   event.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
