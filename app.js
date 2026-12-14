@@ -2409,10 +2409,12 @@
     if (settings.hourlyNotify === false) return false;
     return notifyPermission() === 'granted';
   }
-  /* 오늘 아직 남은 일 — 도래한 복습 + 채우지 못한 새 단어 목표 */
+  /* 오늘 아직 남은 일 — 도래한 복습 + 채우지 못한 새 단어 목표.
+     새 단어는 실제로 배울 수 있는 후보가 있을 때만 센다(무료 체험 60단어를 다 쓴 경우 등). */
   function hourlyRemaining() {
     var goal = goalState();
-    var newLeft = Math.max(0, goal.target - goal.done);
+    var available = newCandidates().length;
+    var newLeft = Math.min(Math.max(0, goal.target - goal.done), available);
     var reviewLeft = dueWords().length;
     return { newLeft: newLeft, reviewLeft: reviewLeft, total: newLeft + reviewLeft };
   }
