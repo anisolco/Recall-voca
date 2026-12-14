@@ -1591,6 +1591,30 @@
   }
   .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
 
+  /* ── 완료 전까지 1시간 알림 배너 ────────────── */
+  .hourly-banner{
+    position:fixed; left:10px; right:10px; z-index:68;
+    bottom:calc(84px + env(safe-area-inset-bottom, 0px));
+    display:none; align-items:center; gap:9px;
+    background:var(--navy); color:#fff;
+    border:1.5px solid #334155; border-radius:9px; padding:10px 11px;
+    box-shadow:0 3px 0 rgba(15,23,42,.22), 0 10px 24px rgba(15,23,42,.16);
+    font-family:var(--font-ui); max-width:520px; margin:0 auto;
+  }
+  .hourly-banner.show{display:flex;}
+  .hourly-banner .hb-bell{display:flex; flex:0 0 auto; color:#FDE68A;}
+  .hourly-banner .hb-body{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto;}
+  .hourly-banner .hb-body b{font-size:11px; font-weight:800; color:#FDE68A; letter-spacing:.02em;}
+  .hourly-banner .hb-body span{font-size:12.5px; font-weight:700; line-height:1.4;}
+  .hourly-banner .hb-go{
+    flex:0 0 auto; background:#fff; color:var(--navy); border:1.5px solid #fff; border-radius:6px;
+    font-size:11.5px; font-weight:800; padding:6px 9px; font-family:inherit;
+  }
+  .hourly-banner .hb-close{
+    flex:0 0 auto; background:none; border:0; color:#94A3B8; font-size:13px; line-height:1;
+    padding:4px; font-family:inherit;
+  }
+
   /* ── wide ──────────────────────────────────── */
   @media (min-width:760px){
     .home-grid{grid-template-columns:1.12fr .88fr; align-items:start;}

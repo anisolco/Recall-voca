@@ -1439,7 +1439,8 @@
   var TARGET_MIN = 5, TARGET_MAX = 100;  /* 직접 입력할 수 있는 하루 목표 범위 */
   var DEFAULT_SETTINGS = { selectedLevel:'all', dailyTarget:20, reviewNotifyTime:'09:00', autoSpeak:true, premium_status:false,
     levelTested:false, levelTestScore:null, levelTestLevel:'', levelTestDate:'', levelTestPer:null, levelTestSize:0,
-    unlockedMasterLevel:1, equippedCharId:'', introSeen:false, sfx:true };
+    unlockedMasterLevel:1, equippedCharId:'', introSeen:false, sfx:true,
+    hourlyNotify:null, hourlyNotifyLast:0 };
 
   var STORE = {
     get: function(key, fallback) {
@@ -1487,6 +1488,9 @@
       rpgTimer: true,
       /* 🔊 효과음 — 콤보·타임어택·배틀 8비트 효과음(기본 ON). */
       sfx: true,
+      /* ⏰ 1시간 알림 — 켠 적/끈 적이 없으면(null) 알림 허용 여부로 정한다. */
+      hourlyNotify: null,
+      hourlyNotifyLast: 0,
       settingsRev: 0
     };
     if (saved && typeof saved === 'object') {
@@ -1523,6 +1527,9 @@
       if (typeof saved.rpgFx === 'boolean') settings.rpgFx = saved.rpgFx;
       if (typeof saved.rpgTimer === 'boolean') settings.rpgTimer = saved.rpgTimer;
       if (typeof saved.sfx === 'boolean') settings.sfx = saved.sfx;
+      /* 1시간 알림 — 저장값이 있을 때만 읽는다(없으면 알림 허용 여부로 정한다). */
+      if (typeof saved.hourlyNotify === 'boolean') settings.hourlyNotify = saved.hourlyNotify;
+      if (typeof saved.hourlyNotifyLast === 'number' && saved.hourlyNotifyLast > 0) settings.hourlyNotifyLast = saved.hourlyNotifyLast;
       if (typeof saved.settingsRev === 'number') settings.settingsRev = saved.settingsRev;
     }
     /* 개편 전에 저장된 기본값(10개)은 새 기본값 20개로 읽는다. 페이지 로드 때는 저장하지 않는다. */
@@ -2372,6 +2379,175 @@
     var hh = h % 12;
     if (hh === 0) hh = 12;
     return ampm + ' ' + hh + ':' + m;
+  }
+
+  /* ═══════════════ 2-d. 완료 전까지 1시간마다 알림 ═══════════════ */
+
+  /* 오늘 복습·새 단어가 남아 있는 동안 1시간 간격으로 앱이 직접 알려 준다.
+     · 시작: 설정의 「복습 알림 시간」(기본 오전 9:00) 부터
+     · 조용한 시간: 밤 11시 ~ 아침 8시에는 울리지 않는다
+     · 오늘 몫(복습 + 새 단어 목표)을 다 하면 그날은 그치고, 다음 날 다시 시작한다
+     · 마지막 알림 시각은 설정(rv_settings)에 남겨 앱을 다시 열어도 1시간 간격을 지킨다
+     시스템 알림을 쓸 수 없는 화면(피클 미니앱 등)에서는 화면 안 배너로 알린다. */
+  var HOURLY_GAP_MS = 60 * 60 * 1000;   /* 1시간 */
+  var HOURLY_TICK_MS = 60 * 1000;       /* 1분마다 확인 */
+  var HOURLY_FROM_HOUR = 8;             /* 아침 8시부터 */
+  var HOURLY_TO_HOUR = 23;              /* 밤 11시 전까지 */
+  var hourlyTimer = null;
+  var hourlyOpenedAt = 0;               /* 이번에 앱을 연 시각 — 저장하지 않는다 */
+  var hourlyBannerTimer = null;
+
+  function notifySupported() {
+    try { return typeof window !== 'undefined' && typeof window.Notification !== 'undefined'; } catch (e) { return false; }
+  }
+  function notifyPermission() {
+    try { return notifySupported() ? window.Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; }
+  }
+  /* 사용자가 켠 적이 있으면 켬, 끈 적이 있으면 끔, 고른 적이 없으면 이미 알림을 허용한 기기에서만 켬 */
+  function hourlyOn() {
+    if (settings.hourlyNotify === true) return true;
+    if (settings.hourlyNotify === false) return false;
+    return notifyPermission() === 'granted';
+  }
+  /* 오늘 아직 남은 일 — 도래한 복습 + 채우지 못한 새 단어 목표 */
+  function hourlyRemaining() {
+    var goal = goalState();
+    var newLeft = Math.max(0, goal.target - goal.done);
+    var reviewLeft = dueWords().length;
+    return { newLeft: newLeft, reviewLeft: reviewLeft, total: newLeft + reviewLeft };
+  }
+  function hourlyBody(rem) {
+    var parts = [];
+    if (rem.reviewLeft) parts.push('복습 ' + rem.reviewLeft + '개');
+    if (rem.newLeft) parts.push('새 단어 ' + rem.newLeft + '개');
+    return parts.join(' · ') + '가 아직 남아 있어요.';
+  }
+  function hourlyWindowOpen(d) {
+    var h = d.getHours();
+    return h >= HOURLY_FROM_HOUR && h < HOURLY_TO_HOUR;
+  }
+  /* 설정한 알림 시간(기본 오전 9:00) 전에는 울리지 않는다. */
+  function hourlyStarted(d) {
+    var t = reviewTime();
+    var startMin = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    return d.getHours() * 60 + d.getMinutes() >= startMin;
+  }
+  function hourlyLastAt() {
+    return Math.max(Number(settings.hourlyNotifyLast) || 0, hourlyOpenedAt || 0);
+  }
+  function hourlyTick() {
+    if (!hourlyOn()) return;
+    var now = new Date();
+    if (!hourlyWindowOpen(now) || !hourlyStarted(now)) return;
+    var rem = hourlyRemaining();
+    if (!rem.total) return;                     /* 오늘 몫을 다 했으면 그날은 그친다 */
+    if (!hourlyLastAt()) { hourlyOpenedAt = Date.now(); return; }
+    if (Date.now() - hourlyLastAt() < HOURLY_GAP_MS) return;
+    /* 학습 중에는 방해하지 않는다 — 화면을 나오면 다음 확인(1분)에서 알린다. */
+    if (session && (session.phase === 'learn' || session.phase === 'recall')) return;
+    hourlyFire(rem);
+  }
+  function hourlyFire(rem) {
+    var body = hourlyBody(rem);
+    settings.hourlyNotifyLast = Date.now();
+    saveSettings();
+    var visible = true;
+    try { visible = (document.visibilityState === 'visible'); } catch (e) { visible = true; }
+    /* 앱을 보고 있지 않을 때만 휴대폰(브라우저) 알림을 띄운다. 보고 있으면 화면 안 배너로 충분하다. */
+    if (!visible) hourlyNotify('리리 보카 · 오늘 할 단어가 남았어요', body);
+    showHourlyBanner(body, visible);
+  }
+  function hourlyNotify(title, body) {
+    var opts = {
+      body: body, icon: 'riri-icon.png', badge: 'icons/icon-192.png',
+      tag: 'riri-hourly', renotify: true, lang: 'ko-KR'
+    };
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) {
+            try { reg.showNotification(title, opts); return; } catch (e) {}
+          }
+          plainNotify(title, body);
+        }).catch(function () { plainNotify(title, body); });
+        return true;
+      }
+    } catch (e) {}
+    return plainNotify(title, body);
+  }
+  function plainNotify(title, body) {
+    try {
+      if (!notifySupported() || notifyPermission() !== 'granted') return false;
+      new window.Notification(title, { body: body, icon: 'riri-icon.png', tag: 'riri-hourly' });
+      return true;
+    } catch (e) { return false; }
+  }
+  function showHourlyBanner(body, autoHide) {
+    var el = document.getElementById('hourly-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hourly-banner';
+      el.className = 'hourly-banner';
+      el.setAttribute('role', 'status');
+      el.innerHTML = '<span class="hb-bell">' + SVG_BELL + '</span>' +
+        '<span class="hb-body"><b>리리 보카 · 1시간 알림</b><span id="hourly-banner-text"></span></span>' +
+        '<button class="hb-go" data-action="start-today">지금 하기</button>' +
+        '<button class="hb-close" data-action="hourly-dismiss" aria-label="알림 닫기">✕</button>';
+      document.body.appendChild(el);
+    }
+    var txt = document.getElementById('hourly-banner-text');
+    if (txt) txt.textContent = body;
+    el.classList.add('show');
+    if (hourlyBannerTimer) { clearTimeout(hourlyBannerTimer); hourlyBannerTimer = null; }
+    /* 보고 있을 때만 15초 뒤 스스로 사라진다. 앱을 내려 둔 사이에 왔으면 돌아왔을 때 보이게 둔다. */
+    if (autoHide) hourlyBannerTimer = setTimeout(closeHourlyBanner, 15000);
+  }
+  function closeHourlyBanner() {
+    var el = document.getElementById('hourly-banner');
+    if (el) el.classList.remove('show');
+    if (hourlyBannerTimer) { clearTimeout(hourlyBannerTimer); hourlyBannerTimer = null; }
+  }
+  /* 알림 권한은 사용자가 토글을 누른 순간에만 묻는다(브라우저 정책). */
+  function askNotifyPermission(cb) {
+    if (!notifySupported()) { cb('unsupported'); return; }
+    var p = notifyPermission();
+    if (p === 'granted' || p === 'denied' || p === 'unsupported') { cb(p); return; }
+    var done = false;
+    var finish = function (state) { if (done) return; done = true; cb(state || 'default'); };
+    try {
+      var r = window.Notification.requestPermission(finish);
+      if (r && typeof r.then === 'function') r.then(finish);
+    } catch (e) { finish('unsupported'); }
+  }
+  function toggleHourly() {
+    if (hourlyOn()) {
+      settings.hourlyNotify = false;
+      saveSettings();
+      if (sheetMode === 'settings') openSettings();
+      toast('1시간 알림을 껐어요.');
+      return;
+    }
+    settings.hourlyNotify = true;
+    hourlyOpenedAt = Date.now();          /* 켠 시각부터 1시간 뒤에 첫 알림 */
+    saveSettings();
+    if (sheetMode === 'settings') openSettings();
+    askNotifyPermission(function (state) {
+      if (state === 'granted') toast('🔔 켰어요. 오늘 복습·새 단어가 남아 있으면 1시간마다 알려드려요.');
+      else if (state === 'denied') toast('브라우저가 알림을 막고 있어요. 주소창의 사이트 설정에서 알림을 허용하면 앱 밖에서도 알려드려요.');
+      else toast('앱을 열어 둔 동안 화면 안 알림으로 1시간마다 알려드려요.');
+    });
+  }
+  function hourlyInit() {
+    hourlyOpenedAt = Date.now();
+    /* 타이머가 없는 화면(자바스크립트 테스트 스텁·아주 오래된 웹뷰)에서는 조용히 넘어간다. */
+    if (typeof setInterval !== 'function') return;
+    if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
+    hourlyTimer = setInterval(hourlyTick, HOURLY_TICK_MS);
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') hourlyTick();
+      });
+    } catch (e) {}
   }
 
   /* ═══════════════ 2-c. 발음 듣기 ═══════════════ */
@@ -4601,7 +4777,7 @@
         '<span class="hs c">' + SVG_SPARK + '</span>' +
       '</div>' +
       '<button class="notify-chip" data-action="open-time" data-return="home">' + SVG_BELL + ' 매일 ' +
-        fmtTime12(reviewTime()) + ' 알림<i>변경</i></button>' +
+        fmtTime12(reviewTime()) + (hourlyOn() ? ' · 1시간마다' : '') + ' 알림<i>변경</i></button>' +
       '</section>';
     html += rpgMiniHTML();
     html += gxHubCardHTML();
@@ -9450,6 +9626,14 @@
     html += '<p class="sheet-label">복습 알림 시간</p>';
     html += '<button class="setting-row time-row" data-action="open-time" data-return="settings">' +
       '<span>' + SVG_BELL + ' 매일 <b>' + fmtTime12(reviewTime()) + '</b> 알림</span><b>변경</b></button>';
+    html += '<button class="setting-row" data-action="toggle-hourly" aria-pressed="' + (hourlyOn() ? 'true' : 'false') + '">' +
+      '<span>' + SVG_BELL + ' 완료 전까지 1시간마다 알림</span><span class="switch' + (hourlyOn() ? ' on' : '') + '"><i></i></span></button>';
+    html += '<p class="sheet-note">오늘 복습이나 새 단어 목표가 남아 있으면 ' + fmtTime12(reviewTime()) +
+      '부터 밤 11시 전까지 1시간마다 알려드려요. 오늘 몫을 다 하면 그날은 그치고, 다음 날 다시 시작해요.' +
+      (notifyPermission() === 'denied'
+        ? ' 지금은 브라우저가 알림을 막고 있어 앱을 열어 둘 때만 화면 안에서 알려드려요.'
+        : (notifyPermission() === 'unsupported' ? ' 이 화면은 휴대폰 알림을 지원하지 않아 앱 안 알림으로 알려드려요.' : '')) +
+      '</p>';
     html += '<p class="sheet-label">학원 · 선생님</p>';
     html += '<button class="setting-row" style="width:100%;" data-action="open-academy">' +
       '<span>🏫 학원·선생님 연동</span><b>' + (academyLinked() ? '연동됨' : '설정') + '</b></button>';
@@ -11247,6 +11431,8 @@
     if (name === 'toggle-rpg') { toggleRpgFx(); return; }
     if (name === 'toggle-timer') { toggleRpgTimer(); return; }
     if (name === 'toggle-sfx') { toggleSfx(); return; }
+    if (name === 'toggle-hourly') { toggleHourly(); return; }
+    if (name === 'hourly-dismiss') { closeHourlyBanner(); return; }
     if (name === 'open-pro') { openProSheet(el.getAttribute('data-feature') || ''); return; }
     if (name === 'open-terms') { openLegalSheet('terms'); return; }
     if (name === 'open-privacy') { openLegalSheet('privacy'); return; }
@@ -11324,6 +11510,8 @@
        이때는 아무것도 저장하지 않는다(버튼을 눌렀을 때만 introSeen을 남긴다). */
     syncProChip();
     watchLicenseExpiry();
+    /* 완료 전까지 1시간마다 알림 — 1분마다 오늘 남은 복습·새 단어를 확인한다. */
+    hourlyInit();
     /* Play 결제 감지 — 일반 브라우저에서는 아무 것도 바뀌지 않는다. */
     detectPlayBilling();
     /* 학원 연동 학생은 접속 시각만 한 번 알려 선생님 화면의 「최근 접속」이 맞게 보이게 한다. */

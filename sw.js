@@ -1,14 +1,14 @@
 /* 리리 보카 (RIRI VOCAB) 웹앱 서비스 워커 — 홈 화면 앱처럼 오프라인에서도 열린다.
    파일을 고칠 때는 CACHE 이름의 v 숫자를 올려 주세요. */
-const CACHE = 'recall-vocab-web-v50';
+const CACHE = 'recall-vocab-web-v51';
 const ASSETS = [
   './',
   'index.html',
   'teacher.html',
   'teacher.css',
   'teacher.js',
-  'styles.css?v=50',
-  'app.js?v=50',
+  'styles.css?v=51',
+  'app.js?v=51',
   'leaderboard.js',
   'words_extra.js',
   'words_idioms.js',
@@ -69,6 +69,7 @@ self.addEventListener('fetch', event => {
   }
 
   /* 나머지 파일은 캐시 우선(빠른 로딩), 없으면 받아서 저장. */
+  /* 나머지 파일은 캐시 우선(빠른 로딩), 없으면 받아서 저장. */
   event.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
@@ -79,6 +80,25 @@ self.addEventListener('fetch', event => {
         }
         return res;
       });
+    })
+  );
+});
+
+/* ⏰ 완료 전까지 1시간 알림 — 알림을 누르면 앱을 열고 이미 열려 있으면 그 화면으로 데려온다. */
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const home = new URL('./', self.location.href).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const c of list) {
+        if (!('focus' in c)) continue;
+        return c.focus().then(() => {
+          if (typeof c.navigate === 'function' && c.url !== home) {
+            return c.navigate(home).catch(() => {});
+          }
+        }).catch(() => {});
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(home);
     })
   );
 });
