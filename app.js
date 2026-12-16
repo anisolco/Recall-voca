@@ -1804,7 +1804,7 @@
             : '지금은 전체 레벨로 학습 중이에요.<br>' + LT_SIZE + '문제로 내 단어 수준을 다시 진단해 볼까요?')
         : '총 ' + LT_SIZE + '문제로 내 단어 수준을 진단하고,<br>기초→심화 중 딱 맞는 레벨에서 시작해요.') + '</p>' +
       '<div class="lt-levels">' + ltLevelPills() + '</div>' +
-      '<div class="lt-meta"><span><b>' + LT_SIZE + '</b>문제</span><span>' + LT_LEVEL_COUNT + '단계</span><span>약 <b>1</b>분</span></div>' +
+      '<div class="lt-meta"><span><b>' + LT_SIZE + '</b>문제</span><span>' + LT_LEVEL_COUNT + '단계</span><span>약 <b>2~3</b>분</span></div>' +
       '<div class="lt-actions">' +
         '<button class="btn primary" data-action="lt-start">레벨 테스트 시작하기</button>' +
         (tested
@@ -5622,7 +5622,6 @@
     html += autoChipHTML();
     html += rpgArenaHTML();
     html += ttBarHTML();
-    html += rpgFlashHTML();
     if (isRetest) {
       html += '<div class="retest-banner"><b>' + attemptTag + '</b>' +
         (finalAttempt
@@ -5958,7 +5957,7 @@
   function wrongReviewHTML() {
     var words = wrongWords();
     if (!words.length) return '';
-    if (!isPro()) return lockedWrongReviewHTML(words.length);
+    if (!isPro()) return lockedWrongReviewHTML(words);
     var movedIds = Object.prototype.toString.call(session.nextStageIds) === '[object Array]' ? session.nextStageIds : [];
     var rows = '';
     for (var i = 0; i < words.length; i++) rows += wrongRowHTML(words[i], movedIds);
@@ -7393,6 +7392,7 @@
         '<span class="al-bar"><i style="width:' + pct + '%"></i></span>' +
         '<span class="al-hp">' + rpgHeartsText(b.hp) + '</span>' +
         '<button class="al-fx" data-action="toggle-rpg" aria-label="배틀 연출 켜기">연출 OFF</button>' +
+        rpgFlashHTML() +
         '</section>';
     }
 
@@ -7440,6 +7440,7 @@
     }
     if (b.banner === 'boss' && !b.last) html += '<span class="ar-banner">BOSS 등장!</span>';
     html += '</div>';
+    html += rpgFlashHTML();
     html += '</section>';
 
     /* 연출을 끈 채로도 하트가 0이 되면 응원 문구를 카드 아래에 남긴다. */
@@ -9249,10 +9250,16 @@
   }
 
   /* 학습 완료 후 오답 노트 (무료: 잠금 안내) */
-  function lockedWrongReviewHTML(count) {
+  function lockedWrongReviewHTML(words) {
+    var list = (Object.prototype.toString.call(words) === '[object Array]') ? words : [];
+    var chips = '';
+    for (var i = 0; i < list.length; i++) {
+      chips += '<span class="wl-chip">' + esc(list[i].word) + '</span>';
+    }
     return '<section class="card wrong-locked">' +
-      '<div class="wl-top">' + SVG_LOCK + '<b>이번에 틀린 단어 ' + count + '개</b></div>' +
-      '<p class="wl-sub">오답 복습 노트(단어·예문 다시 보기, 연속 듣기)는 3개월 이용권(PRO)에 들어 있어요. 틀린 단어는 오늘 복습과 1일차 일정에 그대로 담겼어요.</p>' +
+      '<div class="wl-top">' + SVG_LOCK + '<b>이번에 틀린 단어 ' + list.length + '개</b></div>' +
+      (chips ? '<div class="wl-chips" aria-label="이번에 틀린 영단어 목록">' + chips + '</div>' : '') +
+      '<p class="wl-sub">뜻·예문 다시 보기, 연속 듣기, 오답 집중 복습은 3개월 이용권(PRO)에 들어 있어요. 틀린 단어는 오늘 복습과 1일차 일정에 그대로 담겼어요.</p>' +
       '<button class="btn ghost small" data-action="open-pro" data-feature="review">오답 복습 안내 보기</button>' +
       '</section>';
   }
